@@ -59,7 +59,7 @@ export const TwoFactorInput = ({
 
     try {
       await onSubmit(code)
-    } catch (err) {
+    } catch {
       // Error handled by parent
     }
   }

@@ -10,13 +10,18 @@ import { AssistantEngine } from "@/lib/assistant/AssistantEngine"
 import { MedTrackAssistant } from "@/components/shared/assistant/MedTrackAssistant"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useToast } from "@/hooks/use-toast"
+import { usePermissions } from "@/hooks/usePermissions"
+import { extractErrorMessage } from "@/services/api-client"
+import { isAxiosError } from "axios"
 
 export default function PurchaseOrderDetailPage() {
   const { poId } = useParams<{ poId: string }>()
   const { toast } = useToast()
+  const { canProcurementWrite } = usePermissions()
   const [po, setPo] = useState<PurchaseOrder | null>(null)
   const [matMap, setMatMap] = useState<Record<string, string>>({})
   const [documentLoading, setDocumentLoading] = useState(false)
+  const [acknowledging, setAcknowledging] = useState(false)
 
   const load = async () => {
     if (!poId) return
@@ -46,13 +51,17 @@ export default function PurchaseOrderDetailPage() {
   }
 
   const acknowledge = async () => {
-    if (!poId) return
+    if (!poId || acknowledging) return
+    setAcknowledging(true)
     try {
       await supplyChainApi.acknowledgePO(poId)
       toast({ title: "PO acknowledged" })
       await load()
-    } catch {
-      toast({ title: "Acknowledge failed", variant: "destructive" })
+    } catch (error) {
+      const description = isAxiosError(error) ? extractErrorMessage(error) : undefined
+      toast({ title: "Acknowledge failed", description, variant: "destructive" })
+    } finally {
+      setAcknowledging(false)
     }
   }
 
@@ -62,7 +71,7 @@ export default function PurchaseOrderDetailPage() {
     try {
       const document = await documentService.generateDocument('purchase_order', poId)
       await documentService.downloadDocumentByUrl(document.id, `PO-${po?.po_number}.pdf`)
-    } catch (e: any) {
+    } catch {
       toast({ title: "Failed to generate PDF", variant: "destructive" })
     } finally {
       setDocumentLoading(false)
@@ -81,7 +90,7 @@ export default function PurchaseOrderDetailPage() {
           printWindow.print()
         }
       }
-    } catch (e: any) {
+    } catch {
       toast({ title: "Failed to generate PDF for printing", variant: "destructive" })
     } finally {
       setDocumentLoading(false)
@@ -91,7 +100,7 @@ export default function PurchaseOrderDetailPage() {
   if (!po) return <p className="text-muted-foreground">Loading…</p>
 
   const canSend = po.status === "draft"
-  const canAck = ["sent", "partial"].includes(po.status)
+  const canAck = po.status === "sent" && canProcurementWrite()
   const canReceive = ["sent", "acknowledged", "partial"].includes(po.status)
 
   return (
@@ -144,8 +153,8 @@ export default function PurchaseOrderDetailPage() {
             </AssistantButton>
           )}
           {canAck && (
-            <AssistantButton variant="secondary" onClick={acknowledge} pulse={AssistantEngine.getGuidance(po)?.pulseActionId === 'acknowledge'}>
-              Mark Acknowledged
+            <AssistantButton variant="secondary" onClick={acknowledge} disabled={acknowledging} pulse={AssistantEngine.getGuidance(po)?.pulseActionId === 'acknowledge'}>
+              {acknowledging ? 'Acknowledging…' : 'Mark Acknowledged'}
             </AssistantButton>
           )}
           {canReceive && (

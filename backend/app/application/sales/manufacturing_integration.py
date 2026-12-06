@@ -73,8 +73,12 @@ class SalesManufacturingIntegrationService:
             start_date = due_date - timedelta(days=7)
             actor_id = await self._resolve_actor_id(tenant_id)
             
-            # Fetch sales order priority to inherit for work order
-            from backend.app.infrastructure.persistence.models.sales_models import SalesOrderModel
+            # Fetch sales order priority, linked documents, and linked dies
+            from backend.app.infrastructure.persistence.models.sales_models import (
+                SalesOrderDieModel,
+                SalesOrderDocumentModel,
+                SalesOrderModel,
+            )
             from sqlalchemy import select
             
             priority = "HIGH"  # Default fallback
@@ -90,6 +94,29 @@ class SalesManufacturingIntegrationService:
             except Exception as e:
                 logger.warning(f"Could not fetch sales order priority, using default HIGH: {e}")
 
+            so_revision_ids = list(
+                (
+                    await self.wo_handler._session.scalars(
+                        select(SalesOrderDocumentModel.revision_id).where(
+                            SalesOrderDocumentModel.tenant_id == tenant_id,
+                            SalesOrderDocumentModel.sales_order_id == sales_order_id,
+                            SalesOrderDocumentModel.is_deleted.is_(False),
+                        )
+                    )
+                ).all()
+            )
+            so_die_ids = list(
+                (
+                    await self.wo_handler._session.scalars(
+                        select(SalesOrderDieModel.die_id).where(
+                            SalesOrderDieModel.tenant_id == tenant_id,
+                            SalesOrderDieModel.sales_order_id == sales_order_id,
+                            SalesOrderDieModel.is_deleted.is_(False),
+                        )
+                    )
+                ).all()
+            )
+
             cmd = CreateWorkOrderCommand(
                 tenant_id=tenant_id,
                 product_id=work_order_product_id,
@@ -101,7 +128,10 @@ class SalesManufacturingIntegrationService:
                 sales_order_id=sales_order_id,
                 sales_order_line_id=sales_order_line_id,
                 created_by=actor_id,
-                notes=f"Auto-generated for Sales shortage (Priority: {priority})."
+                notes=f"Auto-generated for Sales shortage (Priority: {priority}).",
+                document_permission_confirmed=bool(so_revision_ids),
+                document_revision_ids=so_revision_ids,
+                die_ids=so_die_ids,
             )
             wo_id = await self.wo_handler.handle_create(cmd)
 

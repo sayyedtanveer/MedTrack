@@ -24,7 +24,8 @@ export class ProcurementProvider implements IAssistantProvider<PurchaseOrder> {
           warnings: [],
           progress: buildProcurementProgress('draft', []),
           actionId: AssistantAction.SEND_PO,
-          pulseActionId: 'send'
+          pulseActionId: 'send',
+          route: { module: 'Procurement', destination: 'PurchaseOrderDetail', id: order.id }
         };
         break;
 
@@ -38,7 +39,8 @@ export class ProcurementProvider implements IAssistantProvider<PurchaseOrder> {
           warnings: [],
           progress: buildProcurementProgress('sent', ['draft']),
           actionId: AssistantAction.ACKNOWLEDGE_PO,
-          pulseActionId: 'acknowledge'
+          pulseActionId: 'acknowledge',
+          route: { module: 'Procurement', destination: 'PurchaseOrderDetail', id: order.id }
         };
         break;
 

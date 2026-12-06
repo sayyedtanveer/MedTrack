@@ -19,28 +19,6 @@ import pytest
 from hypothesis import given, settings, HealthCheck
 from hypothesis import strategies as st
 
-from backend.app.config import settings as app_settings
-from backend.app.infrastructure.security.jwt_handler import JWTHandler
-
-# ─── JWT helper ──────────────────────────────────────────────────────────────
-
-_jwt = JWTHandler(
-    secret_key=app_settings.jwt_secret_key,
-    algorithm=app_settings.jwt_algorithm,
-    expiry_minutes=app_settings.jwt_expiry_minutes,
-)
-
-
-def _admin_headers(tenant_id: uuid.UUID) -> dict[str, str]:
-    """Generate admin-role JWT headers for a given tenant."""
-    token = _jwt.create_access_token(
-        user_id=str(uuid.uuid4()),
-        tenant_id=str(tenant_id),
-        role="admin",
-    )
-    return {"Authorization": f"Bearer {token}", "X-Tenant-ID": str(tenant_id)}
-
-
 # ─── Mock builders ────────────────────────────────────────────────────────────
 
 def _make_category_entity(category_id: uuid.UUID, tenant_id: uuid.UUID) -> Any:
@@ -78,15 +56,17 @@ class TestCategoryDeleteReferenceIntegrity:
         self,
         n: int,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 2A: DELETE a category with N > 0 active material references
         always returns 409 Conflict.
 
         **Validates: Requirements 6.1, 6.2**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         category_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         cat_mock = _make_category_entity(category_id, tenant_id)
 
         with (
@@ -118,14 +98,16 @@ class TestCategoryDeleteReferenceIntegrity:
         self,
         n: int,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 2B: DELETE a category with 0 material references returns 204.
 
         **Validates: Requirements 6.1**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         category_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         cat_mock = _make_category_entity(category_id, tenant_id)
 
         with (
@@ -164,14 +146,16 @@ class TestCategoryDeleteReferenceIntegrity:
         self,
         n: int,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 2A (detail): The 409 response body mentions the material count.
 
         **Validates: Requirements 6.2**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         category_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         cat_mock = _make_category_entity(category_id, tenant_id)
 
         with (

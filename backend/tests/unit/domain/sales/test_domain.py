@@ -14,6 +14,8 @@ from backend.app.domain.sales.value_objects import (
 )
 from backend.app.domain.sales.entities import Client, SalesOrder, SalesOrderLine, PriceList, PriceListLine
 from backend.app.domain.sales.entities.sales_order import InvalidStatusTransitionError
+from backend.app.domain.sales.exceptions import DuplicatePriceListLineError
+from backend.app.domain.shared.exceptions.business_rule_violation import BusinessRuleViolationException
 
 
 class TestOrderNumber:
@@ -176,7 +178,7 @@ class TestClient:
         )
         
         # Should pass with amount less than limit
-        assert client.check_available_credit(Decimal("5000.00")) is True
+        assert client.has_sufficient_credit(Decimal("5000.00")) is True
 
     def test_check_available_credit_fails(self):
         """Test credit check when insufficient credit."""
@@ -190,7 +192,7 @@ class TestClient:
         client.credit_used = Decimal("8000.00")
         
         # Should fail when exceeding available credit
-        assert client.check_available_credit(Decimal("3000.00")) is False
+        assert client.has_sufficient_credit(Decimal("3000.00")) is False
 
     def test_increase_credit_used(self):
         """Test allocating credit."""
@@ -393,7 +395,7 @@ class TestSalesOrder:
 
     def test_delivery_before_order_fails(self):
         """Test that delivery date before order date fails."""
-        with pytest.raises(ValueError):
+        with pytest.raises(BusinessRuleViolationException):
             SalesOrder(
                 id=uuid4(),
                 tenant_id=uuid4(),
@@ -696,7 +698,7 @@ class TestPriceList:
             unit_price=Decimal("150.00"),
         )
         
-        with pytest.raises(ValueError):
+        with pytest.raises(DuplicatePriceListLineError):
             price_list.add_line(line2)
 
     def test_get_price(self):

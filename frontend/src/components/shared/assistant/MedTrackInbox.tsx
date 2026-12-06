@@ -1,92 +1,82 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { InboxProvider } from '@/lib/assistant/providers/InboxProvider';
 import { NextActionCard } from './NextActionCard';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Inbox, CheckCircle } from 'lucide-react';
 import apiClient from '@/services/api-client';
+import type { PurchaseOrder } from '@/services/supply-chain.service';
+import type { WorkOrderSummary } from '@/services/work-order.service';
+import type { SalesOrder } from '@/types/sales.types';
+import type { DispatchQueueItem } from '@/lib/assistant/providers/DispatchProvider';
+
+async function fetchInboxItems<T>(path: string): Promise<T[]> {
+  const { data } = await apiClient.get<T[] | { items: T[] }>(path);
+  return Array.isArray(data) ? data : data?.items ?? [];
+}
 
 export function MedTrackInbox() {
   const { role } = usePermissions();
+  const [showAll, setShowAll] = useState(false);
 
   // Parallel fetch all major queue items
   // Note: For a true scalable ERP, these would be lightweight summary endpoints or a dedicated '/inbox' BFF endpoint.
   // We use the existing endpoints here for the demonstration.
 
-  const { data: salesOrders = [] } = useQuery({
+  const { data: salesOrders } = useQuery({
     queryKey: ['sales-orders-inbox'],
-    queryFn: async () => {
-      const res = await apiClient.get('/sales/orders');
-      return res.data?.items || res.data || [];
-    },
+    queryFn: () => fetchInboxItems<SalesOrder>('/sales/orders'),
     staleTime: 30000
   });
 
-  const { data: purchaseOrders = [] } = useQuery({
+  const { data: purchaseOrders } = useQuery({
     queryKey: ['purchase-orders-inbox'],
-    queryFn: async () => {
-      const res = await apiClient.get('/purchase-orders');
-      return res.data?.items || res.data || [];
-    },
+    queryFn: () => fetchInboxItems<PurchaseOrder>('/purchase-orders'),
     staleTime: 30000
   });
 
-  const { data: workOrders = [] } = useQuery({
+  const { data: workOrders } = useQuery({
     queryKey: ['work-orders-inbox'],
-    queryFn: async () => {
-      const res = await apiClient.get('/work-orders');
-      return res.data?.items || res.data || [];
-    },
+    queryFn: () => fetchInboxItems<WorkOrderSummary>('/work-orders'),
     staleTime: 30000
   });
 
-  const { data: qcInspection = [] } = useQuery({
+  const { data: qcInspection } = useQuery({
     queryKey: ['qc-inspection-inbox'],
-    queryFn: async () => {
-      const res = await apiClient.get('/work-orders/qc/inspection-queue');
-      return res.data?.items || res.data || [];
-    },
+    queryFn: () => fetchInboxItems<WorkOrderSummary>('/work-orders/qc/inspection-queue'),
     staleTime: 30000
   });
 
-  const { data: qcRejected = [] } = useQuery({
+  const { data: qcRejected } = useQuery({
     queryKey: ['qc-rejected-inbox'],
-    queryFn: async () => {
-      const res = await apiClient.get('/work-orders/qc/rejected-queue');
-      return res.data?.items || res.data || [];
-    },
+    queryFn: () => fetchInboxItems<WorkOrderSummary>('/work-orders/qc/rejected-queue'),
     staleTime: 30000
   });
 
-  const { data: dispatchQueue = [] } = useQuery({
+  const { data: dispatchQueue } = useQuery({
     queryKey: ['dispatch-queue-inbox'],
-    queryFn: async () => {
-      const res = await apiClient.get('/delivery/dispatch-queue');
-      const data = res.data?.items || res.data || [];
-      // If endpoint doesn't pre-filter, filter here
-      return data.filter((so: any) => so.status === 'CONFIRMED' || so.status === 'PARTIAL_DISPATCH');
-    },
+    queryFn: () => fetchInboxItems<DispatchQueueItem>('/delivery/dispatch-queue'),
     staleTime: 30000
   });
 
   const allGuidance = useMemo(() => {
     // Decorate items with type identifiers so providers can recognize them
-    const mappedSO = salesOrders.map((so: any) => ({ ...so, type: 'sales_order' }));
-    const mappedPO = purchaseOrders
-      .filter((po: any) => {
+    const mappedSO = (salesOrders ?? []).map((so) => ({ ...so, type: 'sales_order' }));
+    const mappedPO = (purchaseOrders ?? [])
+      .filter((po) => {
         if (['sent', 'acknowledged', 'partial'].includes(po.status?.toLowerCase())) {
           if (po.lines && po.lines.length > 0) {
-            return po.lines.some((l: any) => (l.received_quantity || 0) < l.quantity);
+            return po.lines.some((l) => (l.received_quantity || 0) < l.quantity);
           }
         }
         return true;
       })
-      .map((po: any) => ({ ...po, type: 'purchase_order' }));
+      .map((po) => ({ ...po, type: 'purchase_order' }));
     
-    const mappedWO = workOrders.map((wo: any) => ({ ...wo, type: 'work_order' }));
-    const mappedQCInsp = qcInspection.map((qc: any) => ({ ...qc, type: 'qc_batch', status: 'QC_PENDING' }));
-    const mappedQCRej = qcRejected.map((qc: any) => ({ ...qc, type: 'qc_batch', status: 'QC_REJECTED' }));
-    const mappedDispatch = dispatchQueue.map((so: any) => ({ ...so, type: 'dispatch_order' }));
+    const mappedWO = (workOrders ?? []).map((wo) => ({ ...wo, type: 'work_order' }));
+    const mappedQCInsp = (qcInspection ?? []).map((qc) => ({ ...qc, type: 'qc_batch', status: 'QC_PENDING' }));
+    const mappedQCRej = (qcRejected ?? []).map((qc) => ({ ...qc, type: 'qc_batch', status: 'QC_REJECTED' }));
+    const mappedDispatch = (dispatchQueue ?? []).map((so) => ({ ...so, type: 'dispatch_order' }));
 
     const allEntities = [
       ...mappedSO,
@@ -120,7 +110,7 @@ export function MedTrackInbox() {
   }
 
   // Take top 4 highest priority items for the dashboard
-  const topGuidance = allGuidance.slice(0, 4);
+  const visibleGuidance = showAll ? allGuidance : allGuidance.slice(0, 4);
 
   return (
     <div className="space-y-4">
@@ -135,15 +125,15 @@ export function MedTrackInbox() {
       </div>
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {topGuidance.map((guidance, idx) => (
+        {visibleGuidance.map((guidance, idx) => (
           <NextActionCard key={`inbox-item-${idx}`} guidance={guidance} isInbox={true} />
         ))}
       </div>
       
       {allGuidance.length > 4 && (
         <div className="text-center pt-2">
-          <button className="text-sm font-medium text-blue-600 hover:text-blue-700">
-            View All {allGuidance.length} Tasks &rarr;
+          <button type="button" onClick={() => setShowAll(!showAll)} className="text-sm font-medium text-blue-600 hover:text-blue-700">
+            {showAll ? 'Show Fewer Tasks' : `View All ${allGuidance.length} Tasks`}
           </button>
         </div>
       )}

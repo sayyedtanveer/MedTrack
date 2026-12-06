@@ -20,28 +20,6 @@ import pytest
 from hypothesis import given, settings, HealthCheck
 from hypothesis import strategies as st
 
-from backend.app.config import settings as app_settings
-from backend.app.infrastructure.security.jwt_handler import JWTHandler
-
-# ─── JWT helper ──────────────────────────────────────────────────────────────
-
-_jwt = JWTHandler(
-    secret_key=app_settings.jwt_secret_key,
-    algorithm=app_settings.jwt_algorithm,
-    expiry_minutes=app_settings.jwt_expiry_minutes,
-)
-
-
-def _admin_headers(tenant_id: uuid.UUID) -> dict[str, str]:
-    """Generate admin-role JWT headers for a given tenant."""
-    token = _jwt.create_access_token(
-        user_id=str(uuid.uuid4()),
-        tenant_id=str(tenant_id),
-        role="admin",
-    )
-    return {"Authorization": f"Bearer {token}", "X-Tenant-ID": str(tenant_id)}
-
-
 # ─── Mock builders ────────────────────────────────────────────────────────────
 
 def _make_location_entity(location_id: uuid.UUID, tenant_id: uuid.UUID) -> Any:
@@ -82,14 +60,16 @@ class TestLocationDeleteReferenceIntegrity:
         self,
         n: int,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 3A: DELETE a location with N > 0 material references returns 409.
 
         **Validates: Requirements 7.1**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         location_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         loc_mock = _make_location_entity(location_id, tenant_id)
 
         with (
@@ -122,14 +102,16 @@ class TestLocationDeleteReferenceIntegrity:
         self,
         m: int,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 3B: DELETE a location with M > 0 active child locations returns 409.
 
         **Validates: Requirements 7.2**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         location_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         loc_mock = _make_location_entity(location_id, tenant_id)
 
         with (
@@ -166,14 +148,16 @@ class TestLocationDeleteReferenceIntegrity:
         n: int,
         m: int,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 3C: DELETE with both material references AND children returns 409.
 
         **Validates: Requirements 7.1, 7.2**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         location_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         loc_mock = _make_location_entity(location_id, tenant_id)
 
         with (
@@ -206,14 +190,16 @@ class TestLocationDeleteReferenceIntegrity:
         self,
         n: int,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 3D: DELETE with no material refs and no children returns 204.
 
         **Validates: Requirements 7.1**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         location_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         loc_mock = _make_location_entity(location_id, tenant_id)
 
         with (

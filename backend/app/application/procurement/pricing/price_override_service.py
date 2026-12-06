@@ -114,12 +114,12 @@ class PriceOverrideService:
             tenant_id=tenant_id,
             material_id=material_id,
             supplier_id=supplier_id,
-            original_suggested_price=float(original_suggested_price) if original_suggested_price else None,
+            suggested_price=original_suggested_price,
             override_price=float(override_price),
             override_reason=override_reason,
-            override_source=override_source,
+            pricing_source=override_source,
             variance_percent=float(variance_pct) if variance_pct else 0,
-            overridden_by=overridden_by,
+            override_by=overridden_by,
             is_deleted=False,
             created_by=overridden_by,
         )
@@ -163,12 +163,12 @@ class PriceOverrideService:
         stmt = (
             select(
                 PriceOverrideRecordModel.id,
-                PriceOverrideRecordModel.original_suggested_price,
+                PriceOverrideRecordModel.suggested_price,
                 PriceOverrideRecordModel.override_price,
                 PriceOverrideRecordModel.override_reason,
-                PriceOverrideRecordModel.override_source,
+                PriceOverrideRecordModel.pricing_source,
                 PriceOverrideRecordModel.variance_percent,
-                PriceOverrideRecordModel.overridden_by,
+                PriceOverrideRecordModel.override_by,
                 PriceOverrideRecordModel.created_at,
             )
             .where(
@@ -233,6 +233,9 @@ class PriceOverrideService:
                 "material_id": str(material_id),
                 "supplier_id": str(supplier_id),
                 "total_overrides": 0,
+                "average_override_price": None,
+                "min_override_price": None,
+                "max_override_price": None,
             }
         
         override_prices = [r.override_price for r in records]

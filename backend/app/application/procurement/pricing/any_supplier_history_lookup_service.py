@@ -127,6 +127,7 @@ class AnySupplierHistoryLookupService:
                 GoodsReceiptNoteModel.supplier_id,
                 SupplierModel.name.label("supplier_name"),
             )
+            .select_from(GRNLineModel)
             .join(GoodsReceiptNoteModel, GoodsReceiptNoteModel.id == GRNLineModel.grn_id)
             .join(
                 PurchaseOrderModel,
@@ -206,6 +207,7 @@ class AnySupplierHistoryLookupService:
                 GoodsReceiptNoteModel.supplier_id,
                 SupplierModel.name.label("supplier_name"),
             )
+            .select_from(GRNLineModel)
             .join(GoodsReceiptNoteModel, GoodsReceiptNoteModel.id == GRNLineModel.grn_id)
             .join(
                 PurchaseOrderModel,
@@ -281,6 +283,7 @@ class AnySupplierHistoryLookupService:
                 func.count(GRNLineModel.id).label("purchase_count"),
                 func.max(GoodsReceiptNoteModel.actual_receipt_date).label("latest_receipt"),
             )
+            .select_from(GRNLineModel)
             .join(GoodsReceiptNoteModel, GoodsReceiptNoteModel.id == GRNLineModel.grn_id)
             .join(SupplierModel, SupplierModel.id == GoodsReceiptNoteModel.supplier_id)
             .where(
@@ -330,8 +333,8 @@ class AnySupplierHistoryLookupService:
         
         # Calculate overall stats
         if prices:
-            overall_min = float(min(prices))
-            overall_max = float(max(prices))
+            overall_min = min(item["min_price"] for item in comparisons)
+            overall_max = max(item["max_price"] for item in comparisons)
             overall_avg = float(sum(prices) / len(prices))
         else:
             overall_min = overall_max = overall_avg = None
@@ -345,7 +348,7 @@ class AnySupplierHistoryLookupService:
                 "min_price": overall_min,
                 "max_price": overall_max,
                 "avg_price": overall_avg,
-                "price_range": overall_max - overall_min if overall_min and overall_max else None,
+                "price_range": overall_max - overall_min if overall_min is not None and overall_max is not None else None,
             },
         }
     
@@ -367,6 +370,7 @@ class AnySupplierHistoryLookupService:
         # Count suppliers
         supplier_count_stmt = (
             select(func.count(func.distinct(GoodsReceiptNoteModel.supplier_id)))
+            .select_from(GRNLineModel)
             .join(GoodsReceiptNoteModel, GoodsReceiptNoteModel.id == GRNLineModel.grn_id)
             .where(
                 and_(
@@ -388,6 +392,7 @@ class AnySupplierHistoryLookupService:
                 func.min(GRNLineModel.unit_price),
                 SupplierModel.name,
             )
+            .select_from(GRNLineModel)
             .join(GoodsReceiptNoteModel, GoodsReceiptNoteModel.id == GRNLineModel.grn_id)
             .join(SupplierModel, SupplierModel.id == GoodsReceiptNoteModel.supplier_id)
             .where(

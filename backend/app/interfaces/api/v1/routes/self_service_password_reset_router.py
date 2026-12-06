@@ -11,7 +11,7 @@ This endpoint is for:
   - Any user resetting their OWN password (forgot their current password)
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, EmailStr, Field
@@ -26,6 +26,7 @@ from backend.app.domain.shared.exceptions.domain_exception import DomainExceptio
 from backend.app.domain.tenant.value_objects.email import Email
 from backend.app.infrastructure.persistence.repositories.tenant_repository import TenantRepository
 from backend.app.infrastructure.persistence.repositories.user_repository import UserRepository
+from backend.app.infrastructure.external.email_service import send_password_reset_link
 from backend.app.infrastructure.logging.logger import get_logger
 from backend.app.infrastructure.persistence.models.user_model import (
     UserModel,
@@ -62,13 +63,12 @@ class ForgotPasswordResponse(BaseModel):
     """Response after requesting password reset."""
     success: bool
     message: str
-    reset_token: str | None = None  # Only in development mode
 
 
 class ResetPasswordRequest(BaseModel):
     """Request to complete password reset."""
     token: str
-    new_password: str
+    new_password: str = Field(min_length=8)
 
 
 class ResetPasswordResponse(BaseModel):
@@ -91,23 +91,20 @@ def _utc_now() -> datetime:
 async def request_password_reset(
     request_body: ForgotPasswordRequest,
     request: Request,
-    background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(_get_db_session),
 ):
     """
     Request a password reset (self-service).
 
     **Security Notes:**
-    - Sends reset token via email (not exposed in response in production)
+    - Sends reset links only by email
     - Token expires in 1 hour
     - Works for all user roles (admin, user, etc.)
     - Does NOT disclose if email exists (prevents user enumeration)
     - When tenant_id is provided the lookup is scoped to that tenant only,
       preventing cross-tenant password reset collisions.
 
-    **Response:**
-    - In development: includes reset_token for testing
-    - In production: only returns success message
+    Returns the same acknowledgment for eligible and unknown accounts.
     """
 
     email = request_body.email
@@ -115,7 +112,7 @@ async def request_password_reset(
     # Generic response — never reveal whether the email exists
     response = ForgotPasswordResponse(
         success=True,
-        message="If an account exists with this email, a password reset link has been sent.",
+        message="If the account is eligible, check your email for a password reset link.",
     )
 
     try:
@@ -170,38 +167,17 @@ async def request_password_reset(
         session.add(token_model)
         await session.commit()
 
-        # Send password reset email
-        email_service = request.app.state.container.email_service
-        reset_url = f"{settings.frontend_url}/reset-password?token={reset_token}"
-        try:
-            await email_service.send_email(
-                to=user.email,
-                subject="MedTrack - Password Reset Request",
-                body=(
-                    f"You requested a password reset. Use this link to reset your password:\n\n"
-                    f"{reset_url}\n\n"
-                    f"This link expires in 1 hour.\n\n"
-                    f"If you didn't request this, ignore this email."
-                ),
-                html_body=(
-                    f"<h2>Password Reset</h2>"
-                    f"<p>You requested a password reset for your MedTrack account.</p>"
-                    f"<p><a href='{reset_url}'>Click here to reset your password</a></p>"
-                    f"<p>This link expires in 1 hour.</p>"
-                    f"<p>If you didn't request this, you can safely ignore this email.</p>"
-                ),
-            )
-        except Exception as e:
-            logger.warning(f"Failed to send password reset email to {email}: {e}")
-
-        # In development, return token for testing
-        if settings.environment.lower() != "production":
-            response.reset_token = reset_token
-
+        await send_password_reset_link(
+            _get_container(request).email_service,
+            recipient=user.email,
+            frontend_url=settings.frontend_url,
+            login_path="/login",
+            token=reset_token,
+        )
         return response
 
-    except Exception as e:
-        logger.error(f"Error in request_password_reset: {e}")
+    except Exception as exc:
+        logger.error("Password reset request failed", extra={"error_type": type(exc).__name__})
         # Still return generic response
         return response
 
@@ -231,7 +207,7 @@ async def reset_password(
             (PasswordResetTokenModel.token_hash == token_hash) &
             (PasswordResetTokenModel.used_at.is_(None)) &
             (PasswordResetTokenModel.expires_at > _utc_now())
-        )
+        ).with_for_update()
         result = await session.execute(stmt)
         token_row = result.scalar_one_or_none()
         
@@ -269,8 +245,9 @@ async def reset_password(
         
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception as exc:
+        logger.error("Password reset failed", extra={"error_type": type(exc).__name__})
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error resetting password: {str(e)}"
-        )
+            detail="Unable to reset password"
+        ) from exc

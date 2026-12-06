@@ -9,7 +9,7 @@ export class InventoryProvider implements IAssistantProvider<any> {
     if (!po) return null;
 
     let priority: AssistantPriority = 'medium';
-    let warnings: string[] = [];
+    const warnings: string[] = [];
 
     // Evaluate aging / due date
     if (po.expected_date) {

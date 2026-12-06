@@ -50,6 +50,7 @@ from backend.app.application.notifications.notification_service import (
     NOTIFICATION_TYPE_INCOMING_QC_FAILED,
     NOTIFICATION_TYPE_REQUISITION_REJECTED,
     NOTIFICATION_TYPE_PRODUCTION_SCRAP_FAILED,
+    NOTIFICATION_TYPE_FG_RECEIPT_FAILED,
 )
 
 
@@ -58,6 +59,7 @@ from backend.app.application.notifications.notification_service import (
 # and the design document's notification routing table.
 
 EXPECTED_ROUTING = {
+    NOTIFICATION_TYPE_FG_RECEIPT_FAILED: ("finance", "work_order"),
     NOTIFICATION_TYPE_SALES_APPROVED: ("planner", "sales_order"),
     NOTIFICATION_TYPE_MATERIAL_SHORTAGE: ("procurement", "work_order"),
     NOTIFICATION_TYPE_QC_FAILED: ("production_supervisor", "work_order"),

@@ -3,29 +3,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from sqlalchemy.exc import MultipleResultsFound
 
 from backend.app.interfaces.api.v1.routes.self_service_password_reset_router import (
     ForgotPasswordRequest,
     request_password_reset,
 )
 from backend.app.infrastructure.persistence.models.user_model import UserModel
-
-
-class _FakeQueryResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def scalar_one_or_none(self):
-        if len(self._rows) > 1:
-            raise MultipleResultsFound("Multiple rows found")
-        return self._rows[0] if self._rows else None
-
-    def scalars(self):
-        return self
-
-    def all(self):
-        return self._rows
 
 
 class _FakeEmailService:
@@ -37,12 +20,12 @@ class _FakeEmailService:
 
 
 @pytest.mark.asyncio
-async def test_request_password_reset_handles_duplicate_email_rows():
+async def test_request_password_reset_handles_duplicate_email_rows(monkeypatch):
     tenant_id = uuid.uuid4()
     user_a = UserModel(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
-        email="sayyedtanveer1410@gmail.com",
+        email="same@example.com",
         hashed_password="hashed",
         first_name="First",
         last_name="User",
@@ -52,7 +35,7 @@ async def test_request_password_reset_handles_duplicate_email_rows():
     user_b = UserModel(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
-        email="sayyedtanveer1410@gmail.com",
+        email="same@example.com",
         hashed_password="hashed",
         first_name="Second",
         last_name="User",
@@ -61,10 +44,10 @@ async def test_request_password_reset_handles_duplicate_email_rows():
     )
 
     session = AsyncMock()
-    session.execute.side_effect = [
-        _FakeQueryResult([user_a, user_b]),
-        _FakeQueryResult([]),
-    ]
+    from backend.app.infrastructure.persistence.repositories.tenant_repository import TenantRepository
+
+    monkeypatch.setattr(TenantRepository, "get_by_tenant_id", AsyncMock(return_value=object()))
+    session.scalars.return_value = MagicMock(**{"all.return_value": [user_a, user_b]})
     session.commit = AsyncMock()
     session.add = MagicMock()
 
@@ -76,12 +59,12 @@ async def test_request_password_reset_handles_duplicate_email_rows():
     )
 
     response = await request_password_reset(
-        request_body=ForgotPasswordRequest(email="sayyedtanveer1410@gmail.com"),
+        request_body=ForgotPasswordRequest(email="same@example.com", tenant_id=str(tenant_id)),
         request=request,
-        background_tasks=MagicMock(),
         session=session,
     )
 
     assert response.success is True
-    assert len(email_service.sent_messages) == 1
-    assert "sayyedtanveer1410@gmail.com" in email_service.sent_messages[0]["to"]
+    assert not email_service.sent_messages
+    session.add.assert_not_called()
+    session.commit.assert_not_awaited()

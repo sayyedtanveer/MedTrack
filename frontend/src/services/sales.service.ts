@@ -14,11 +14,14 @@ import {
   UpdateClientRequest,
   CreateOrderRequest,
   UpdateOrderRequest,
+  UpdateOrderResourcesRequest,
   CreateOrderLineRequest,
   CreatePriceListRequest,
   ClientCreditInfo,
   OrderStatistics,
   SalesListResponse,
+  SalesResourceDie,
+  SalesResourceDocument,
 } from '@/types/sales.types';
 
 const BASE_URL = '/sales';
@@ -79,6 +82,8 @@ const normalizeOrder = (order: any): SalesOrder => ({
   item_count: toNumber(order.item_count ?? (Array.isArray(order.lines) ? order.lines.length : 0)),
   item_summary: order.item_summary ?? null,
   lines: Array.isArray(order.lines) ? order.lines.map(normalizeOrderLine) : [],
+  documents: Array.isArray(order.documents) ? order.documents : [],
+  dies: Array.isArray(order.dies) ? order.dies : [],
 });
 
 const normalizePriceList = (priceList: any): PriceList => ({
@@ -255,6 +260,42 @@ export const ordersApi = {
   },
 
   /**
+   * Update Docs & Design and Dies linked to a draft sales order
+   */
+  updateResources: async (
+    orderId: string,
+    data: UpdateOrderResourcesRequest
+  ): Promise<SalesOrder> => {
+    return normalizeOrder(
+      await unwrap(apiClient.put(`${BASE_URL}/orders/${orderId}/resources`, data))
+    );
+  },
+
+  /**
+   * Search approved Docs & Design revisions for sales order selection
+   */
+  searchResourceDocuments: async (
+    q = '',
+    offset = 0
+  ): Promise<{ items: SalesResourceDocument[]; total: number }> => {
+    return unwrap(
+      apiClient.get(`${BASE_URL}/resources/documents`, { params: { q, offset } })
+    );
+  },
+
+  /**
+   * Search active Dies for sales order selection
+   */
+  searchResourceDies: async (
+    q = '',
+    offset = 0
+  ): Promise<{ items: SalesResourceDie[]; total: number }> => {
+    return unwrap(
+      apiClient.get(`${BASE_URL}/resources/dies`, { params: { q, offset } })
+    );
+  },
+
+  /**
    * List draft orders waiting for confirmation
    */
   listDraft: async (limit?: number): Promise<SalesListResponse<SalesOrder>> => {
@@ -309,6 +350,11 @@ export const ordersApi = {
   /**
    * Submit order for manager approval
    */
+  reopenForRevision: async (orderId: string): Promise<SalesOrder> => {
+    await apiClient.post(`${BASE_URL}/orders/${orderId}/reopen`);
+    return ordersApi.get(orderId);
+  },
+
   submitForApproval: async (orderId: string, notes?: string): Promise<SalesOrder> => {
     return normalizeOrder(await unwrap(apiClient.post(`${BASE_URL}/orders/${orderId}/submit-approval`, { notes })));
   },

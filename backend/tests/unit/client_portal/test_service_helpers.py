@@ -36,6 +36,9 @@ class FakeExecuteResult:
     def scalars(self):
         return FakeScalarResult(self._items)
 
+    def all(self):
+        return list(self._items)
+
 
 class FakeSession:
     def __init__(self, scalar_values=None, execute_values=None):
@@ -191,7 +194,10 @@ def test_build_timeline_and_credit_serialization():
     cancelled = service._build_timeline("CANCELLED")
     credit = service._serialize_credit(client)
 
-    assert shipped[-2]["status"] == "current"
+    assert next(step for step in shipped if step["label"] == "Shipped")["status"] == "current"
+    passed = service._build_timeline("PRODUCTION", qc_passed=True)
+    assert {step["label"]: step["status"] for step in passed}["Qc"] == "completed"
+    assert {step["label"]: step["status"] for step in passed}["Ready"] == "upcoming"
     assert cancelled[2]["status"] == "cancelled"
     assert credit["is_low_credit"] is True
     assert credit["credit_remaining"] == 150.0
@@ -224,14 +230,13 @@ def test_invoice_address_notification_and_settings_serializers():
         id=uuid.uuid4(),
         tenant_id=client.tenant_id,
         user_id=uuid.uuid4(),
-        type="ORDER_SHIPPED",
+        notification_type="ORDER_SHIPPED",
         title="Shipped",
         message="Order shipped",
         reference_type="sales_order",
         reference_id=uuid.uuid4(),
         is_read=False,
-        sent_at=datetime.now(timezone.utc),
-        email_sent=False,
+        created_at=datetime.now(timezone.utc),
     )
     settings = ClientNotificationSettingsModel(
         id=uuid.uuid4(),

@@ -92,6 +92,7 @@ async def _create_raw_material(
             "material_type": "raw",
             "base_unit_id": unit_id,
             "opening_stock": opening_stock,
+            "location_id": str(uuid.uuid5(uuid.UUID(headers["X-Tenant-ID"]), "e2e-warehouse")),
         },
         headers=headers,
         follow_redirects=True,
@@ -648,7 +649,7 @@ async def test_fk_chain_variant_fg_material_bom(
 
     # Step 5: Create BOM linked to variant_id
     bom_resp = await async_client.post(
-        f"{PRODUCTS_URL}/{template_id}/boms",
+        f"{PRODUCTS_URL}/{variant_id}/boms",
         json={
             "version": "v1.0",
             "valid_from": datetime.now(timezone.utc).isoformat(),

@@ -1,15 +1,24 @@
 import { AssistantGuidance, IAssistantProvider, AssistantAction, AssistantPriority, WorkflowStage } from '@/components/shared/assistant/AssistantTypes';
 
-export class DispatchProvider implements IAssistantProvider<any> {
-  canHandle(entity: any): boolean {
-    return entity && entity.type === 'dispatch_order';
+export interface DispatchQueueItem {
+  id: string;
+  order_number: string;
+  customer_name: string | null;
+  grand_total: number;
+  ready_at: string | null;
+  due_date?: string;
+}
+
+export class DispatchProvider implements IAssistantProvider<DispatchQueueItem> {
+  canHandle(entity: unknown): boolean {
+    return typeof entity === 'object' && entity !== null && 'type' in entity && entity.type === 'dispatch_order';
   }
 
-  getGuidance(order: any): AssistantGuidance | null {
+  getGuidance(order: DispatchQueueItem): AssistantGuidance | null {
     if (!order) return null;
 
     let priority: AssistantPriority = 'medium';
-    let warnings: string[] = [];
+    const warnings: string[] = [];
     
     // Evaluate aging / due date
     if (order.due_date) {
@@ -29,22 +38,18 @@ export class DispatchProvider implements IAssistantProvider<any> {
       { id: 'delivered', label: 'Delivered', status: 'future' }
     ];
 
-    if (order.status === 'CONFIRMED' || order.status === 'PARTIAL_DISPATCH') {
-      return {
-        currentStage: 'Dispatch',
-        completedStages: ['confirmed'],
-        recommendedAction: 'Dispatch Orders',
-        reason: 'Order is ready for dispatch to the customer.',
-        priority,
-        warnings,
-        progress,
-        actionId: AssistantAction.DISPATCH_ORDERS,
-        route: { module: 'Delivery', destination: 'DispatchQueue' },
-        dueDate: order.due_date,
-        roles: ['admin', 'manager', 'storekeeper']
-      };
-    }
-
-    return null;
+    return {
+      currentStage: 'Dispatch',
+      completedStages: ['confirmed'],
+      recommendedAction: 'Dispatch Orders',
+      reason: 'Order is ready for dispatch to the customer.',
+      priority,
+      warnings,
+      progress,
+      actionId: AssistantAction.DISPATCH_ORDERS,
+      route: { module: 'Delivery', destination: 'DispatchQueue' },
+      dueDate: order.due_date,
+      roles: ['admin', 'manager', 'storekeeper']
+    };
   }
 }

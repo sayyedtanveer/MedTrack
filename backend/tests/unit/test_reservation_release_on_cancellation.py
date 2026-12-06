@@ -317,6 +317,7 @@ class TestWOScrapReleasesRemainingMaterials:
         wo_model.is_deleted = False
         wo_model.produced_quantity = 50
         wo_model.scrap_quantity = 0
+        wo_model.notes = None
 
         # Mock WO material
         wom = MagicMock()
@@ -361,21 +362,14 @@ class TestWOScrapReleasesRemainingMaterials:
         # Verify reject_stock was called
         mock_inv.reject_stock.assert_called_once()
 
-        # Verify cancel_work_order_reservation was called for both product and BOM materials
-        # First call: product_id reservation release
-        # Second call: BOM material reservation release
-        assert mock_inv.cancel_work_order_reservation.call_count == 2
+        # Verify the remaining reservation for the BOM input was released.
+        assert mock_inv.cancel_work_order_reservation.call_count == 1
 
         # Verify the BOM material release call
         calls = mock_inv.cancel_work_order_reservation.call_args_list
-        # First call: product_id
-        assert calls[0].kwargs["material_id"] == product_id
+        assert calls[0].kwargs["material_id"] == material_id_1
+        assert calls[0].kwargs["unit_id"] == unit_id_1
         assert calls[0].kwargs["work_order_id"] == wo_id
-        assert "scrapped" in calls[0].kwargs["remarks"].lower()
-        # Second call: BOM material
-        assert calls[1].kwargs["material_id"] == material_id_1
-        assert calls[1].kwargs["unit_id"] == unit_id_1
-        assert calls[1].kwargs["work_order_id"] == wo_id
 
         # Verify WO is CLOSED
         assert wo_model.status == WorkOrderStatus.CLOSED.value

@@ -39,7 +39,7 @@ async def price_override_service(db_session: AsyncSession) -> PriceOverrideServi
 @pytest.fixture
 async def test_tenant(db_session: AsyncSession) -> TenantModel:
     """Create a test tenant."""
-    tenant = TenantModel(
+    tenant = TenantModel(slug="test-" + uuid4().hex, status="active",
         id=uuid4(),
         name="Test Tenant",
         is_deleted=False,
@@ -52,13 +52,13 @@ async def test_tenant(db_session: AsyncSession) -> TenantModel:
 @pytest.fixture
 async def test_user(db_session: AsyncSession, test_tenant: TenantModel) -> UserModel:
     """Create a test user."""
-    user = UserModel(
+    user = UserModel(first_name="Test", last_name="User", role="admin",
         id=uuid4(),
         tenant_id=test_tenant.id,
         email="test@example.com",
-        username="testuser",
-        full_name="Test User",
-        password_hash="hashed_password",
+
+
+        hashed_password="hashed_password",
         is_active=True,
         is_deleted=False,
     )
@@ -76,7 +76,7 @@ async def test_material(db_session: AsyncSession, test_tenant: TenantModel, test
         code="MAT-OVERRIDE-001",
         name="Test Material for Override",
         description="Material for testing price overrides",
-        unit_id=uuid4(),
+        base_unit_id=uuid4(),
         is_deleted=False,
         created_by=test_user.id,
         updated_by=test_user.id,
@@ -92,9 +92,9 @@ async def test_supplier(db_session: AsyncSession, test_tenant: TenantModel, test
     supplier = SupplierModel(
         id=uuid4(),
         tenant_id=test_tenant.id,
-        supplier_code="SUP-OVERRIDE-001",
-        supplier_name="Test Supplier",
-        supplier_type="VENDOR",
+        code="SUP-OVERRIDE-001",
+        name="Test Supplier",
+
         is_deleted=False,
         created_by=test_user.id,
         updated_by=test_user.id,
@@ -114,15 +114,16 @@ class TestPriceOverrideRecord:
             material_id=uuid4(),
             supplier_id=uuid4(),
             original_suggested_price=Decimal("100.00"),
+            variance_percent=None,
             override_price=Decimal("95.00"),
             override_reason="Budget constraint",
             override_source="MANUAL",
             overridden_by=uuid4(),
-            override_timestamp=datetime.utcnow(),
+            created_at=datetime.utcnow(),
         )
-        
+
         record_dict = record.to_dict()
-        
+
         assert isinstance(record_dict, dict)
         assert record_dict["override_price"] == Decimal("95.00")
         assert record_dict["override_reason"] == "Budget constraint"
@@ -136,15 +137,16 @@ class TestPriceOverrideRecord:
             material_id=uuid4(),
             supplier_id=uuid4(),
             original_suggested_price=Decimal("100.00"),
+            variance_percent=None,
             override_price=Decimal("95.00"),
             override_reason=None,
             override_source=None,
             overridden_by=uuid4(),
-            override_timestamp=override_time,
+            created_at=override_time,
         )
-        
+
         record_dict = record.to_dict()
-        
+
         assert record_dict["override_reason"] is None
         assert record_dict["override_source"] is None
 
@@ -167,25 +169,26 @@ class TestRecordOverride:
         supplier_id = test_supplier.id
         original_price = Decimal("100.00")
         override_price = Decimal("95.00")
-        
+
         record = await price_override_service.record_override(
             tenant_id=test_tenant.id,
             material_id=material_id,
             supplier_id=supplier_id,
             original_suggested_price=original_price,
+
             override_price=override_price,
             override_reason="Budget constraint",
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         assert record is not None
         assert record.material_id == material_id
         assert record.supplier_id == supplier_id
         assert record.original_suggested_price == original_price
         assert record.override_price == override_price
         assert record.override_reason == "Budget constraint"
-        
+
         # Verify persisted to database
         stmt = select(PriceOverrideRecordModel).where(
             PriceOverrideRecordModel.id == record.id,
@@ -211,12 +214,13 @@ class TestRecordOverride:
             material_id=test_material.id,
             supplier_id=test_supplier.id,
             original_suggested_price=Decimal("100.00"),
+
             override_price=Decimal("85.00"),
             override_reason=None,
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         assert record is not None
         assert record.override_reason is None
         assert record.override_price == Decimal("85.00")
@@ -236,12 +240,13 @@ class TestRecordOverride:
             material_id=test_material.id,
             supplier_id=test_supplier.id,
             original_suggested_price=Decimal("100.00"),
+
             override_price=Decimal("110.00"),
             override_reason="Quality premium",
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         assert record.override_price == Decimal("110.00")
 
 
@@ -264,29 +269,31 @@ class TestGetOverrideHistory:
             material_id=test_material.id,
             supplier_id=test_supplier.id,
             original_suggested_price=Decimal("100.00"),
+
             override_price=Decimal("95.00"),
             override_reason="First override",
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         await price_override_service.record_override(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
             original_suggested_price=Decimal("95.00"),
+
             override_price=Decimal("90.00"),
             override_reason="Second override",
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         history = await price_override_service.get_override_history_for_material_supplier(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert len(history) == 2
         assert history[0].override_reason == "Second override"  # Most recent first
         assert history[1].override_reason == "First override"
@@ -307,7 +314,7 @@ class TestGetOverrideHistory:
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert len(history) == 0
 
     @pytest.mark.asyncio
@@ -321,16 +328,16 @@ class TestGetOverrideHistory:
     ):
         """Test that override history respects tenant isolation."""
         # Create another tenant and service
-        other_tenant = TenantModel(
+        other_tenant = TenantModel(slug="test-" + uuid4().hex, status="active",
             id=uuid4(),
             name="Other Tenant",
             is_deleted=False,
         )
         db_session.add(other_tenant)
         await db_session.flush()
-        
+
         other_service = PriceOverrideService(db_session)
-        
+
         # Record override in first tenant
         service1 = PriceOverrideService(db_session)
         await service1.record_override(
@@ -338,19 +345,20 @@ class TestGetOverrideHistory:
             material_id=test_material.id,
             supplier_id=test_supplier.id,
             original_suggested_price=Decimal("100.00"),
+
             override_price=Decimal("95.00"),
             override_reason="Override in tenant 1",
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         # Query from other tenant should return empty
         history = await other_service.get_override_history_for_material_supplier(
             tenant_id=other_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert len(history) == 0
 
 
@@ -373,40 +381,43 @@ class TestGetOverrideStatistics:
             material_id=test_material.id,
             supplier_id=test_supplier.id,
             original_suggested_price=Decimal("100.00"),
+
             override_price=Decimal("100.00"),  # No change
             override_reason="No discount",
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         await price_override_service.record_override(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
             original_suggested_price=Decimal("100.00"),
+
             override_price=Decimal("90.00"),  # 10% discount
             override_reason="10% discount",
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         await price_override_service.record_override(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
             original_suggested_price=Decimal("100.00"),
+
             override_price=Decimal("80.00"),  # 20% discount
             override_reason="20% discount",
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         stats = await price_override_service.get_override_statistics(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert stats["total_overrides"] == 3
         assert stats["average_override_price"] == Decimal("90.00")  # (100+90+80)/3
         assert stats["min_override_price"] == Decimal("80.00")
@@ -426,7 +437,7 @@ class TestGetOverrideStatistics:
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert stats["total_overrides"] == 0
         assert stats["average_override_price"] is None
         assert stats["min_override_price"] is None
@@ -447,18 +458,19 @@ class TestGetOverrideStatistics:
             material_id=test_material.id,
             supplier_id=test_supplier.id,
             original_suggested_price=Decimal("100.00"),
+
             override_price=Decimal("85.00"),
             override_reason="Single override",
             override_source="MANUAL",
             overridden_by=test_user.id,
         )
-        
+
         stats = await price_override_service.get_override_statistics(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert stats["total_overrides"] == 1
         assert stats["average_override_price"] == Decimal("85.00")
         assert stats["min_override_price"] == Decimal("85.00")
@@ -479,7 +491,7 @@ class TestAnalyzeOverrideTrends:
     ):
         """Test trend analysis showing decreasing prices."""
         now = datetime.utcnow()
-        
+
         # Record overrides over time with decreasing prices
         for i in range(3):
             record_model = PriceOverrideRecordModel(
@@ -487,24 +499,25 @@ class TestAnalyzeOverrideTrends:
                 tenant_id=test_tenant.id,
                 material_id=test_material.id,
                 supplier_id=test_supplier.id,
-                original_suggested_price=Decimal("100.00"),
-                override_price=Decimal(100 - (i * 5)),  # 100, 95, 90
+                suggested_price=Decimal("100.00"),
+
+            override_price=Decimal(100 - (i * 5)),  # 100, 95, 90
                 override_reason=f"Override {i}",
-                override_source="MANUAL",
-                overridden_by=test_user.id,
-                created_at=now - timedelta(days=i),
+                pricing_source="MANUAL",
+                override_by=test_user.id,
+                created_at=now - timedelta(days=2-i),
                 is_deleted=False,
             )
-            price_override_service.session.add(record_model)
-        
-        await price_override_service.session.flush()
-        
+            price_override_service._session.add(record_model)
+
+        await price_override_service._session.flush()
+
         trend = await price_override_service.analyze_override_trends(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert trend["trend_direction"] == "DOWNWARD"
         assert trend["total_records_analyzed"] == 3
 
@@ -519,7 +532,7 @@ class TestAnalyzeOverrideTrends:
     ):
         """Test trend analysis showing increasing prices."""
         now = datetime.utcnow()
-        
+
         # Record overrides over time with increasing prices
         for i in range(3):
             record_model = PriceOverrideRecordModel(
@@ -527,24 +540,25 @@ class TestAnalyzeOverrideTrends:
                 tenant_id=test_tenant.id,
                 material_id=test_material.id,
                 supplier_id=test_supplier.id,
-                original_suggested_price=Decimal("100.00"),
-                override_price=Decimal(80 + (i * 5)),  # 80, 85, 90
+                suggested_price=Decimal("100.00"),
+
+            override_price=Decimal(80 + (i * 5)),  # 80, 85, 90
                 override_reason=f"Override {i}",
-                override_source="MANUAL",
-                overridden_by=test_user.id,
-                created_at=now - timedelta(days=i),
+                pricing_source="MANUAL",
+                override_by=test_user.id,
+                created_at=now - timedelta(days=2-i),
                 is_deleted=False,
             )
-            price_override_service.session.add(record_model)
-        
-        await price_override_service.session.flush()
-        
+            price_override_service._session.add(record_model)
+
+        await price_override_service._session.flush()
+
         trend = await price_override_service.analyze_override_trends(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert trend["trend_direction"] == "UPWARD"
         assert trend["total_records_analyzed"] == 3
 
@@ -559,7 +573,7 @@ class TestAnalyzeOverrideTrends:
     ):
         """Test trend analysis showing stable prices."""
         now = datetime.utcnow()
-        
+
         # Record overrides over time with same price
         for i in range(3):
             record_model = PriceOverrideRecordModel(
@@ -567,24 +581,25 @@ class TestAnalyzeOverrideTrends:
                 tenant_id=test_tenant.id,
                 material_id=test_material.id,
                 supplier_id=test_supplier.id,
-                original_suggested_price=Decimal("100.00"),
-                override_price=Decimal("90.00"),  # Same price every time
+                suggested_price=Decimal("100.00"),
+
+            override_price=Decimal("90.00"),  # Same price every time
                 override_reason=f"Override {i}",
-                override_source="MANUAL",
-                overridden_by=test_user.id,
-                created_at=now - timedelta(days=i),
+                pricing_source="MANUAL",
+                override_by=test_user.id,
+                created_at=now - timedelta(days=2-i),
                 is_deleted=False,
             )
-            price_override_service.session.add(record_model)
-        
-        await price_override_service.session.flush()
-        
+            price_override_service._session.add(record_model)
+
+        await price_override_service._session.flush()
+
         trend = await price_override_service.analyze_override_trends(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert trend["trend_direction"] == "STABLE"
         assert trend["total_records_analyzed"] == 3
 
@@ -602,6 +617,6 @@ class TestAnalyzeOverrideTrends:
             material_id=test_material.id,
             supplier_id=test_supplier.id,
         )
-        
+
         assert trend["trend_direction"] == "INSUFFICIENT_DATA"
         assert trend["total_records_analyzed"] == 0

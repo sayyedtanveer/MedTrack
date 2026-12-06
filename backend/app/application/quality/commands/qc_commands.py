@@ -64,4 +64,4 @@ class ScrapBatchCommand(BaseModel):
     work_order_id: uuid.UUID
     inspector_id: uuid.UUID
     scrap_reason: str
-    scrap_quantity: Decimal
+    scrap_quantity: Optional[Decimal] = None

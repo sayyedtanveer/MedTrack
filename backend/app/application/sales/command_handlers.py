@@ -86,7 +86,23 @@ class CreateSalesOrderCommandHandler:
         
         # Persist order
         await self.sales_order_repo.save(order)
-        
+
+        # Link selected Docs & Design and Dies in the same transaction
+        if command.document_revision_ids or command.die_ids:
+            from backend.app.application.sales.services.sales_order_resources_service import (
+                SalesOrderResourcesService,
+            )
+
+            actor_id = command.actor_id or UUID(str(command.created_by))
+            await SalesOrderResourcesService(self.sales_order_repo._session).attach(
+                tenant_id=command.tenant_id,
+                actor_id=actor_id,
+                sales_order_id=order_id,
+                revision_ids=list(command.document_revision_ids),
+                die_ids=list(command.die_ids),
+                document_permission_confirmed=command.document_permission_confirmed,
+            )
+
         # Dispatch domain events (handled in Unit of Work post-commit)
         await self.uow.work()
         

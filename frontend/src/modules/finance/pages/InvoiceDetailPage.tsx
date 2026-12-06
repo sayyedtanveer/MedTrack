@@ -119,7 +119,7 @@ export default function InvoiceDetailPage() {
     try {
       const document = await documentService.generateDocument('invoice', invoiceId)
       await documentService.downloadDocumentByUrl(document.id, `INV-${invoice?.invoice_number}.pdf`)
-    } catch (e: any) {
+    } catch {
       toast({
         title: "Failed to generate PDF",
         variant: "destructive",
@@ -141,7 +141,7 @@ export default function InvoiceDetailPage() {
           printWindow.print()
         }
       }
-    } catch (e: any) {
+    } catch {
       toast({
         title: "Failed to generate PDF for printing",
         variant: "destructive",

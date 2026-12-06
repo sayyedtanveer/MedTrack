@@ -14,17 +14,10 @@ import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@
 
 import { PackageCheck } from "lucide-react"
 import apiClient from "@/services/api-client"
+import type { DispatchQueueItem } from "@/lib/assistant/providers/DispatchProvider"
 import { AssistantEngine } from "@/lib/assistant/AssistantEngine"
 import { MedTrackAssistant } from "@/components/shared/assistant/MedTrackAssistant"
 import { AssistantButton } from "@/components/shared/assistant/AssistantButton"
-
-interface DispatchQueueItem {
-  id: string
-  order_number: string
-  customer_name: string | null
-  grand_total: number
-  ready_at: string | null
-}
 
 const formatCurrency = (val: number | null | undefined) => {
   if (val == null) return "—"
@@ -67,8 +60,8 @@ export default function DispatchQueuePage() {
     if (!queue || queue.length === 0) return null;
     
     const guidances = queue
-      .map(item => AssistantEngine.getGuidance({ ...item, type: 'dispatch_order', status: 'CONFIRMED' }))
-      .filter(Boolean) as any[];
+      .map(item => AssistantEngine.getGuidance({ ...item, type: 'dispatch_order' }))
+      .filter(guidance => guidance !== null);
       
     if (guidances.length === 0) return null;
     

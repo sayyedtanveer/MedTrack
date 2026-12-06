@@ -9,6 +9,7 @@ def test_calculate_progress_uses_completed_required_steps() -> None:
         "categories": False,
         "locations": False,
         "operations": False,
+        "workstations": False,
         "supplier": False,
         "customer": False,
         "material": False,
@@ -17,7 +18,7 @@ def test_calculate_progress_uses_completed_required_steps() -> None:
         "openingStock": False,
     }
 
-    assert CompanySetupStatusService.calculate_progress(steps) == 17
+    assert CompanySetupStatusService.calculate_progress(steps) == 15
 
 
 def test_calculate_progress_returns_zero_for_no_completed_steps() -> None:
@@ -28,6 +29,7 @@ def test_calculate_progress_returns_zero_for_no_completed_steps() -> None:
         "categories": False,
         "locations": False,
         "operations": False,
+        "workstations": False,
         "supplier": False,
         "customer": False,
         "material": False,

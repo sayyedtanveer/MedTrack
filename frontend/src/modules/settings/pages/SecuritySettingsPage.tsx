@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useAuthStore } from '../../../app/store/authStore';
 import { AlertCircle, Check, Lock, Shield } from 'lucide-react';
 import TwoFactorSetup from '../../auth/pages/TwoFactorSetup';
 import ChangePasswordModal from '../../auth/components/ChangePasswordModal';
 import api from '../../../services/api-client';
 
 export const SecuritySettingsPage: React.FC = () => {
-  const { user: _user } = useAuthStore();
   const [twoFAEnabled, setTwoFAEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showTwoFASetup, setShowTwoFASetup] = useState(false);

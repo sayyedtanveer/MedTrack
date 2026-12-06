@@ -9,13 +9,14 @@ import type { SalesOrderLine } from '@/types/sales.types'
 
 interface Props {
   orderId: string
-  products: Pick<SalesOrderLine, 'product_id' | 'product_name' | 'product_code'>[]
+  products: Pick<SalesOrderLine, 'product_id' | 'product_name' | 'product_code' | 'shortfall_quantity'>[]
   onCompleted?: () => void
 }
 
 export function OrderProductionCompletion({ orderId, products, onCompleted }: Props) {
   const queryClient = useQueryClient()
   const { hasPermission } = usePermissions()
+  const hasAllocationShortfall = products.some(product => Number(product.shortfall_quantity ?? 0) > 0)
   const { data, isPending, error } = useQuery({
     queryKey: ['production-completion', orderId],
     queryFn: () => productionCompletion.get(orderId),
@@ -27,7 +28,7 @@ export function OrderProductionCompletion({ orderId, products, onCompleted }: Pr
       queryClient.setQueryData(['production-completion', orderId], response)
       void queryClient.invalidateQueries({ queryKey: ['delivery-dispatch-queue'] })
       void queryClient.invalidateQueries({ queryKey: ['work-orders'] })
-      onCompleted?.()
+      if (!hasAllocationShortfall) onCompleted?.()
     },
   })
   if (isPending) return <p>Checking production…</p>
@@ -41,6 +42,11 @@ export function OrderProductionCompletion({ orderId, products, onCompleted }: Pr
       <CardHeader><CardTitle>Production completion</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <p>{ready.length} ready to complete · {pending.length} awaiting production or QC</p>
+        {pending.length === 0 && hasAllocationShortfall && (
+          <p role="status" className="text-sm text-amber-700">
+            This sales order still has an inventory allocation shortfall. Review the order lines before dispatch.
+          </p>
+        )}
         <ul className="text-sm text-muted-foreground space-y-1">
           {items.map(item => {
             const product = products.find(product => product.product_id === item.product_id)

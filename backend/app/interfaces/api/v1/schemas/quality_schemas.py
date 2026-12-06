@@ -88,7 +88,7 @@ class ScrapBatchRequest(BaseModel):
     """Request to scrap batch."""
     work_order_id: uuid.UUID
     scrap_reason: str
-    scrap_quantity: Decimal
+    scrap_quantity: Optional[Decimal] = None
 
 
 # ── Response Schemas ───────────────────────────────────────────────────────────

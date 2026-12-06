@@ -11,8 +11,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormSkeleton } from '@/components/shared/LoadingSkeleton';
+import { extractErrorMessage } from '@/services/api-client';
 import { ordersApi, clientsApi } from '@/services/sales.service';
 import { SalesOrder, SalesClient, OrderPriority } from '@/types/sales.types';
+import {
+  SalesOrderResourceSelector,
+  type SalesOrderResourceSelection,
+} from '@/modules/sales/components/SalesOrderResourceSelector';
 import { ArrowLeft, Save } from 'lucide-react';
 
 const PRIORITIES: OrderPriority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
@@ -38,6 +43,11 @@ export default function SalesOrderFormPage() {
     lines: [],
   });
   const [clients, setClients] = useState<SalesClient[]>([]);
+  const [resources, setResources] = useState<SalesOrderResourceSelection>({
+    documents: [],
+    dies: [],
+    confirmed: false,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -52,6 +62,40 @@ export default function SalesOrderFormPage() {
         if (isEditing && id) {
           const orderData = await ordersApi.get(id);
           setOrder(orderData);
+          const docs = (orderData.documents ?? []).map((doc) => ({
+            id: doc.revision_id,
+            title: doc.title,
+            document_number: doc.document_number,
+            category: doc.category,
+            revision: doc.revision_code,
+            file_name: doc.file_name,
+            content_type: doc.content_type,
+            status: doc.status,
+            reference: doc.reference,
+            source: 'Design Library',
+            created_at: doc.created_at,
+            download_url: doc.download_url,
+          }));
+          const dies = (orderData.dies ?? []).map((die) => ({
+            id: die.die_id,
+            code: die.specification.code,
+            description: die.specification.description,
+            id1: die.specification.id1,
+            id2: die.specification.id2,
+            length: die.specification.length,
+            raw_model: die.specification.raw_model,
+            price: die.specification.price,
+            glass_size: die.specification.glass_size,
+            is_active: true,
+            has_image: die.has_image,
+            image_type: die.image_type,
+            created_at: die.created_at,
+          }));
+          setResources({
+            documents: docs,
+            dies,
+            confirmed: docs.length > 0,
+          });
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load data');
@@ -68,26 +112,45 @@ export default function SalesOrderFormPage() {
       setError('Please select a client');
       return;
     }
+    if (!order.order_date || !order.delivery_date) {
+      setError('Please enter both order date and delivery date');
+      return;
+    }
+    if (resources.documents.length > 0 && !resources.confirmed) {
+      setError('Please confirm permission to use the selected Docs & Design before saving');
+      return;
+    }
 
+    setError(null);
     setSaving(true);
     try {
       if (isEditing && id) {
-        await ordersApi.update(id, {
-          delivery_date: order.delivery_date || '',
-          notes: order.notes,
+        await ordersApi.updateResources(id, {
+          document_revision_ids: resources.documents.map((doc) => doc.id),
+          die_ids: resources.dies.map((die) => die.id),
+          document_permission_confirmed: resources.confirmed,
         });
+        navigate(`/sales/orders/${id}`);
       } else {
-        await ordersApi.create({
+        const created = await ordersApi.create({
           client_id: order.client_id,
           order_date: order.order_date || '',
           delivery_date: order.delivery_date || '',
           priority: order.priority || 'NORMAL',
           notes: order.notes || '',
+          document_revision_ids: resources.documents.map((doc) => doc.id),
+          die_ids: resources.dies.map((die) => die.id),
+          document_permission_confirmed: resources.confirmed,
         });
+        navigate(created?.id ? `/sales/orders/${created.id}` : '/sales/orders');
       }
-      navigate('/sales/orders');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save order');
+    } catch (err: any) {
+      const msg = err?.isAxiosError
+        ? extractErrorMessage(err)
+        : err instanceof Error
+          ? err.message
+          : 'Failed to save order';
+      setError(msg);
     } finally {
       setSaving(false);
     }
@@ -218,6 +281,13 @@ export default function SalesOrderFormPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Docs & Design and Dies Selection */}
+      <SalesOrderResourceSelector
+        value={resources}
+        onChange={setResources}
+        disabled={saving || (isEditing && order.status !== 'DRAFT')}
+      />
 
       {/* Action Buttons */}
       <div className="flex gap-3 justify-end">

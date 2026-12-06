@@ -10,6 +10,8 @@ const ACTION_LABELS: Record<AssistantAction, string> = {
   [AssistantAction.APPROVE_ORDER]: 'Approve Order',
   [AssistantAction.CONFIRM_ORDER]: 'Confirm Order',
   [AssistantAction.EDIT_ORDER]: 'Edit Order',
+  [AssistantAction.REVIEW_REJECTION]: 'Review Rejection',
+  [AssistantAction.REVIEW_SALES_ORDER]: 'Review Sales Order',
   [AssistantAction.CREATE_WORK_ORDER]: 'Create Work Order',
   [AssistantAction.ALLOCATE_STOCK]: 'Allocate Stock',
   [AssistantAction.VIEW_WORK_ORDERS]: 'View Work Orders',
@@ -17,7 +19,7 @@ const ACTION_LABELS: Record<AssistantAction, string> = {
   [AssistantAction.VIEW_INVOICE]: 'View Invoice',
   [AssistantAction.GO_BACK]: 'Go Back',
   [AssistantAction.SEND_PO]: 'Send to Supplier',
-  [AssistantAction.ACKNOWLEDGE_PO]: 'Acknowledge PO',
+  [AssistantAction.ACKNOWLEDGE_PO]: 'Mark Acknowledged',
   [AssistantAction.RECEIVE_PO]: 'Receive Materials',
   [AssistantAction.RECEIVE_REMAINING]: 'Receive Remaining',
 
@@ -48,6 +50,9 @@ export function NextActionCard({ guidance, isInbox }: { guidance: AssistantGuida
   // If there's no route and priority is low, it might be just informational (like Cancelled or Completed)
   if (guidance.priority === 'low' && !guidance.route && !guidance.actionId) return null;
 
+  const url = guidance.route ? NavigationRegistry.resolveUrl(guidance.route) : null;
+  const showLink = url && (isInbox || !guidance.pulseActionId);
+  const showActionHint = !isInbox && guidance.pulseActionId && !showLink;
   const isCompleted = guidance.completedStages.length > 0;
 
   return (
@@ -69,23 +74,15 @@ export function NextActionCard({ guidance, isInbox }: { guidance: AssistantGuida
         </div>
 
         {guidance.actionId && (
-          (isInbox || (guidance.route && !guidance.pulseActionId)) ? (
-            <Button 
-              onClick={() => {
-                if (guidance.route) {
-                  const url = NavigationRegistry.resolveUrl(guidance.route);
-                  if (url) navigate(url);
-                } else if (!isInbox) {
-                  const btn = document.getElementById(guidance.pulseActionId || '');
-                  if (btn) btn.click();
-                }
-              }}
+          showLink ? (
+            <Button
+              onClick={() => navigate(url)}
               className="shrink-0 gap-2 shadow-sm bg-blue-600 hover:bg-blue-700"
             >
               {ACTION_LABELS[guidance.actionId] || 'Continue'}
               <ArrowRight className="h-4 w-4" />
             </Button>
-          ) : (
+          ) : showActionHint ? (
             <div className="shrink-0 flex items-center gap-2 px-4 py-2 bg-blue-50 border border-blue-200 text-blue-700 rounded-md text-sm font-medium">
               <span className="relative flex h-2 w-2 mr-1">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
@@ -93,7 +90,7 @@ export function NextActionCard({ guidance, isInbox }: { guidance: AssistantGuida
               </span>
               Click '{ACTION_LABELS[guidance.actionId] || 'Action'}' below
             </div>
-          )
+          ) : null
         )}
       </div>
     </div>

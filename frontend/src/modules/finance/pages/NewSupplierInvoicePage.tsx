@@ -25,7 +25,7 @@ export default function NewSupplierInvoicePage() {
 
   const [purchaseOrderQuery, setPurchaseOrderQuery] = useState("")
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState(() => ({
     supplier_id: "",
     purchase_order_id: "",
     supplier_invoice_ref: "",
@@ -35,7 +35,7 @@ export default function NewSupplierInvoicePage() {
     tax_amount: 0,
     grand_total: 0,
     notes: "",
-  })
+  }))
 
 
 

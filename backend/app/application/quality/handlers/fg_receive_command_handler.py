@@ -28,7 +28,7 @@ from backend.app.infrastructure.persistence.models.inventory_transaction_model i
     InventoryTransactionModel,
 )
 from backend.app.infrastructure.persistence.models.material_model import MaterialModel
-from backend.app.infrastructure.persistence.models.sales_models import SalesOrderLineModel
+from backend.app.infrastructure.persistence.models.sales_models import SalesOrderLineModel, SalesOrderModel
 from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderModel
 from backend.app.application.manufacturing.services.inventory_service import InventoryService
 from backend.app.application.manufacturing.services.workflow_orchestration_service import (
@@ -179,10 +179,7 @@ class FGReceiveCommandHandler:
             # WorkflowOrchestrationService.on_fg_received() checks whether all
             # SO lines are fully allocated and, if so, transitions the SO to
             # READY_FOR_DISPATCH and emits a dispatch_queue_updated notification
-            # to the Dispatch role.  The SO line allocated_quantity was already
-            # incremented in step 7 above, so on_fg_received() will detect
-            # reserve_qty == 0 and skip the duplicate reservation, proceeding
-            # only to the READY_FOR_DISPATCH check and notification.
+            # to the Dispatch role. Allocation was already handled above.
             if wo.sales_order_id:
                 try:
                     orchestration = WorkflowOrchestrationService(self._session)
@@ -190,6 +187,7 @@ class FGReceiveCommandHandler:
                         tenant_id=tenant_id,
                         work_order_id=wo_id,
                         received_by=received_by,
+                        reserve_stock=False,
                     )
                     logger.info(
                         "FGReceiveCommandHandler: on_fg_received orchestration complete",
@@ -316,19 +314,23 @@ class FGReceiveCommandHandler:
         """
         from datetime import datetime, timezone
 
-        stmt = select(SalesOrderLineModel).where(
-            SalesOrderLineModel.sales_order_id == wo.sales_order_id,
+        stmt = (
+            select(SalesOrderLineModel)
+            .join(SalesOrderModel, SalesOrderModel.id == SalesOrderLineModel.sales_order_id)
+            .where(
+                SalesOrderModel.id == wo.sales_order_id,
+                SalesOrderModel.tenant_id == tenant_id,
+                SalesOrderModel.is_deleted.is_(False),
+            )
+            .with_for_update(of=SalesOrderLineModel)
         )
         lines = (await self._session.execute(stmt)).scalars().all()
 
-        target = None
-        for line in lines:
-            if line.work_order_id == wo.id:
-                target = line
-                break
-            if line.product_id == wo.product_id:
-                target = line
-                break
+        target = next((line for line in lines if line.id == wo.sales_order_line_id), None)
+        if target is None:
+            target = next((line for line in lines if line.work_order_id == wo.id), None)
+        if target is None:
+            target = next((line for line in lines if line.product_id == wo.product_id), None)
 
         if target is None:
             return False
@@ -339,7 +341,12 @@ class FGReceiveCommandHandler:
         if needed <= 0:
             return False  # already fully allocated
 
-        add_qty = min(net_qty, needed)
+        available = await self._inventory.get_available_stock(
+            tenant_id=tenant_id, material_id=fg_material_id
+        )
+        add_qty = min(net_qty, needed, available)
+        if add_qty <= 0:
+            return False
         
         # Actually create the inventory reservation transaction
         await self._inventory.reserve_sales_stock(
@@ -353,6 +360,7 @@ class FGReceiveCommandHandler:
 
         new_allocated = already_allocated + add_qty
         target.allocated_quantity = float(new_allocated)
+        target.shortfall_quantity = float(ordered_qty - new_allocated)
         target.updated_at = datetime.now(timezone.utc)
 
         # Update line_status

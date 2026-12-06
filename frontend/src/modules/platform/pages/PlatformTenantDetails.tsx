@@ -226,10 +226,7 @@ export default function PlatformTenantDetails() {
                   <div className="text-sm font-medium text-slate-500 mb-1">Billing Cycle</div>
                   <div className="text-lg font-semibold">Monthly</div>
                 </div>
-                <div>
-                  <div className="text-sm font-medium text-slate-500 mb-1">Renewal Date</div>
-                  <div className="text-lg font-semibold">{format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), "MMM d, yyyy")}</div>
-                </div>
+
               </div>
             </CardContent>
           </Card>

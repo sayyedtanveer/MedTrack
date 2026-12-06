@@ -100,8 +100,8 @@ class WorkflowOrchestrationService:
         
         requisitions_created = []
         for shortage in shortages:
-            material_id = shortage.get("material_id")
-            shortage_qty = Decimal(str(shortage.get("shortage_quantity", 0)))
+            material_id = shortage.material_id
+            shortage_qty = shortage.shortage_quantity
             
             if shortage_qty <= 0 or material_id is None:
                 continue
@@ -512,6 +512,7 @@ class WorkflowOrchestrationService:
         self,
         tenant_id: uuid.UUID,
         sales_order_id: uuid.UUID,
+        delivered_by: uuid.UUID | None = None,
     ) -> Dict[str, Any]:
         """
         Handle Order delivery workflow.
@@ -570,13 +571,17 @@ class WorkflowOrchestrationService:
             finance_service = FinanceService(self.session)
             
             # create_invoice_from_sales_order handles duplicate detection internally (Req 2.4)
-            invoice = await finance_service.create_invoice_from_sales_order(
-                tenant_id=tenant_id,
-                sales_order_id=sales_order_id,
-                created_by=sales_order.created_by,
-                notes="Auto-generated invoice on delivery",
-            )
+            actor = delivered_by or uuid.UUID(str(sales_order.created_by))
+            async with self.session.begin_nested():
+                invoice = await finance_service.create_invoice_from_sales_order(
+                    tenant_id=tenant_id,
+                    sales_order_id=sales_order_id,
+                    created_by=actor,
+                    notes="Auto-generated invoice on delivery",
+                    commit=False,
+                )
         except Exception as e:
+            await self.session.refresh(sales_order)
             invoice_error = str(e)
             logger.error(
                 "Auto-invoice creation failed",
@@ -1006,6 +1011,8 @@ class WorkflowOrchestrationService:
         tenant_id: uuid.UUID,
         work_order_id: uuid.UUID,
         received_by: uuid.UUID,
+        *,
+        reserve_stock: bool = True,
     ) -> Dict[str, Any]:
         """
         Handle Finished Goods receipt event (Req 7.5, 7.6).
@@ -1063,7 +1070,7 @@ class WorkflowOrchestrationService:
         
         # Reserve FG for the linked SO line (Req 7.5)
         reserved = False
-        if fg_quantity > 0:
+        if reserve_stock and fg_quantity > 0:
             # Find the matching SO line for this WO's product
             so_lines_stmt = select(SalesOrderLineModel).where(
                 and_(
@@ -1180,36 +1187,19 @@ class WorkflowOrchestrationService:
         quantity: Decimal,
     ) -> Dict[str, Any]:
         """
-        Handle goods receipt event (GRN + incoming QC approved).
-        
-        Actions:
-        1. Update inventory (stock increase)
-        2. Check pending Work Orders waiting for this material
-        3. Auto-reserve for pending WOs
-        4. Transition WO to MATERIAL_RESERVED if fully reserved
+        Reserve available stock for pending work orders after a receipt or QC release.
+        The receiving workflow posts the inventory movement before calling this method.
         """
         logger.info(
-            "Goods received - updating inventory and checking pending WOs",
+            "Checking pending work orders after goods receipt",
             extra={
                 "tenant_id": str(tenant_id),
                 "purchase_order_id": str(purchase_order_id),
                 "material_id": str(material_id),
                 "quantity": float(quantity),
-            }
+            },
         )
-        
-        # 1. Update inventory (receive stock)
-        await self.inventory_service.receive_stock(
-            tenant_id=tenant_id,
-            material_id=material_id,
-            quantity=quantity,
-            unit_id=None,
-            reference_type="purchase_order",
-            reference_id=purchase_order_id,
-            created_by=uuid.UUID("00000000-0000-0000-0000-000000000000"),  # system user
-            remarks=f"GRN received for PO {purchase_order_id}",
-        )
-        
+
         # 2. Find pending Work Orders that need this material
         from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderMaterialModel
         

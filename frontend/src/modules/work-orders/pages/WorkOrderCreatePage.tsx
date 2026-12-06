@@ -1,3 +1,4 @@
+import { WorkOrderResourceSelector, type ResourceSelection } from '../components/WorkOrderResourceSelector';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Loader2, PackageSearch, ShoppingCart } from 'lucide-react';
@@ -42,6 +43,7 @@ const STATUS_STYLES: Record<'ok' | 'low' | 'shortage', string> = {
 
 export default function WorkOrderCreatePage() {
   const navigate = useNavigate();
+  const [resources, setResources] = useState<ResourceSelection>({ documents: [], dies: [], confirmed: false });
   const [form, setForm] = useState<CreateWorkOrderPayload>({
     product_id: '',
     bom_id: '',
@@ -201,6 +203,9 @@ export default function WorkOrderCreatePage() {
     try {
       const payload: CreateWorkOrderPayload = {
         ...form,
+        document_revision_ids: resources.documents.map(doc => doc.id),
+        die_ids: resources.dies.map(die => die.id),
+        document_permission_confirmed: resources.confirmed,
         planned_quantity: Number(form.planned_quantity),
       };
       if (!payload.notes) {
@@ -504,6 +509,7 @@ export default function WorkOrderCreatePage() {
               </div>
             </div>
           </section>
+          <WorkOrderResourceSelector value={resources} onChange={setResources} disabled={submitting} />
         </div>
 
         <div className="space-y-6">

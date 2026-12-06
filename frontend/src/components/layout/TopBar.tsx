@@ -76,10 +76,12 @@ export function TopBar() {
   const notificationHref = (referenceType?: string, referenceId?: string) => {
     if (!referenceType || !referenceId) return "/activity-log"
     const type = referenceType.toLowerCase()
-    if (type === "sales_order") return `/sales/orders/${referenceId}`
+    if (type === "sales_order" || type === "sales_orders" || type === "order") return `/sales/orders/${referenceId}`
     if (type === "invoice") return `/finance/invoices/${referenceId}`
     if (type === "purchase_order") return `/procurement/purchase-orders/${referenceId}`
     if (type === "work_order") return `/work-orders/${referenceId}`
+    if (type === "delivery") return `/delivery/${referenceId}`
+    if (type === "client") return `/sales/clients/${referenceId}`
     return "/activity-log"
   }
 

@@ -87,7 +87,7 @@ export const useBarcodeScanner = (options: BarcodeScannerOptions = {}) => {
               onScan?.(result)
             }
           }
-        } catch (err) {
+        } catch {
           // Continue scanning on error
         }
 
@@ -125,7 +125,7 @@ export const useBarcodeScanner = (options: BarcodeScannerOptions = {}) => {
             }
             onScan?.(barcode)
           }
-        } catch (err) {
+        } catch {
           // Continue scanning on error
         }
 

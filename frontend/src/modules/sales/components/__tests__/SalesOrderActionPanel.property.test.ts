@@ -154,6 +154,10 @@ describe('Property 1: Sales Order Status-to-Action Mapping', () => {
     expect(actions.length).toBe(1);
   });
 
+  it('DELIVERED offers invoice generation', () => {
+    expect(computeActionsForStatus(OrderStatus.DELIVERED)).toEqual(['create_invoice']);
+  });
+
   it('INVOICED status has exactly one action: record_payment', () => {
     const actions = computeActionsForStatus(OrderStatus.INVOICED);
     expect(actions).toEqual(['record_payment']);
@@ -170,7 +174,6 @@ describe('Property 1: Sales Order Status-to-Action Mapping', () => {
       OrderStatus.PRODUCTION,
       OrderStatus.READY,
       OrderStatus.SHIPPED,
-      OrderStatus.DELIVERED,
       OrderStatus.PAYMENT_RECEIVED,
       OrderStatus.COMPLETED,
       OrderStatus.CANCELLED,
@@ -201,6 +204,7 @@ describe('Property 1: Sales Order Status-to-Action Mapping', () => {
   it('only actionable statuses have non-empty action arrays', () => {
     // Actionable statuses are those where the user can perform an action
     const actionableStatuses: OrderStatus[] = [
+      OrderStatus.DELIVERED,
       OrderStatus.DRAFT,
       OrderStatus.PENDING_APPROVAL,
       OrderStatus.APPROVED,
@@ -359,7 +363,6 @@ describe('Property 1: Sales Order Status-to-Action Mapping', () => {
       OrderStatus.PRODUCTION,
       OrderStatus.READY,
       OrderStatus.SHIPPED,
-      OrderStatus.DELIVERED,
       OrderStatus.PAYMENT_RECEIVED,
     ];
 

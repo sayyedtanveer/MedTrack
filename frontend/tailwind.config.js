@@ -18,6 +18,7 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
     }
     return to.concat(ar || Array.prototype.slice.call(from));
 };
+import animate from "tailwindcss-animate";
 import { colors as tokenColors, typography, spacing as tokenSpacing, borders, shadows } from './src/tokens';
 var config = {
     darkMode: ["class"],
@@ -114,6 +115,6 @@ var config = {
             },
         },
     },
-    plugins: [require("tailwindcss-animate")],
+    plugins: [animate],
 };
 export default config;

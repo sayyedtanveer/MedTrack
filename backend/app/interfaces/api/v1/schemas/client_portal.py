@@ -113,6 +113,9 @@ class ClientOrderCreateRequest(BaseModel):
     lines: List[ReorderLineRequest] = Field(min_length=1)
     delivery_date: Optional[date] = None
     notes: Optional[str] = None
+    document_revision_ids: Optional[List[UUID]] = None
+    die_ids: Optional[List[UUID]] = None
+    document_permission_confirmed: Optional[bool] = False
 
 
 class ClientSupportRequest(BaseModel):

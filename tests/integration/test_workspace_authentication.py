@@ -150,9 +150,11 @@ async def test_password_reset_issues_token_only_in_the_requested_workspace(works
         )).one()
         assert row == (case.second, case.second)
 
-    token = re.search(r"reset-password\?token=([A-Za-z0-9_-]+)", case.mail.await_args.kwargs["body"])[1]
+    token = re.search(r"/login\?mode=reset#token=([A-Za-z0-9_-]+)", case.mail.await_args.kwargs["body"])[1]
     reset = await case.client.post("/api/v1/forgot-password/reset", json={"token": token, "new_password": "NewPassword123"})
     assert reset.status_code == 200
+    replay = await case.client.post("/api/v1/forgot-password/reset", json={"token": token, "new_password": "OtherPassword123"})
+    assert replay.status_code == 400
     async with case.factory() as session:
         users = dict((await session.execute(select(UserModel.tenant_id, UserModel.hashed_password).where(
             UserModel.email.in_(("shared@example.com", "SHARED@example.com"))

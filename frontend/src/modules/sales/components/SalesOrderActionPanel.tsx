@@ -28,6 +28,7 @@ import {
   AlertCircle,
   ExternalLink,
   Info,
+  FileText,
 } from 'lucide-react';
 
 import { AssistantGuidance } from '@/components/shared/assistant/AssistantTypes';
@@ -37,6 +38,7 @@ interface SalesOrderActionPanelProps {
   actionLoading: boolean;
   confirmError: string | null;
   onAction: (action: string) => void;
+  onEditResources?: () => void;
   linkedWorkOrders?: Array<{ id: string; work_order_number: string; status: string }>;
   guidance?: AssistantGuidance | null;
 }
@@ -65,6 +67,7 @@ export default function SalesOrderActionPanel({
   actionLoading,
   confirmError,
   onAction,
+  onEditResources,
   linkedWorkOrders = [],
   guidance,
 }: SalesOrderActionPanelProps) {
@@ -208,7 +211,7 @@ export default function SalesOrderActionPanel({
                       <th className="px-3 py-1.5 text-right font-medium">Ordered</th>
                       <th className="px-3 py-1.5 text-right font-medium">Available</th>
                       <th className="px-3 py-1.5 text-right font-medium">Reserved</th>
-                      <th className="px-3 py-1.5 text-right font-medium text-red-700">Shortfall</th>
+                      <th className="px-3 py-1.5 text-right font-medium text-red-700">Finished Goods Shortfall</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -264,7 +267,7 @@ export default function SalesOrderActionPanel({
 
         {/* Action buttons */}
         {!isCompleted && !isCancelled && actions.length > 0 && (
-          <div className="flex gap-3 flex-wrap">
+          <div className="flex gap-3 flex-wrap items-center">
             {actions.map((actionConfig) => (
               <AssistantButton
                 key={actionConfig.action}
@@ -282,6 +285,24 @@ export default function SalesOrderActionPanel({
                 {actionConfig.label}
               </AssistantButton>
             ))}
+
+            {/* If order is pending approval or draft, allow adding/editing Docs & Dies directly alongside approval */}
+            {(order.status === OrderStatus.PENDING_APPROVAL || order.status === OrderStatus.DRAFT) && onEditResources && (
+              <Button
+                variant="outline"
+                onClick={onEditResources}
+                disabled={actionLoading}
+                className="border-slate-300 hover:bg-slate-50"
+              >
+                <FileText className="mr-2 h-4 w-4 text-slate-600" />
+                Select Docs &amp; Die
+                {((order.documents?.length || 0) + (order.dies?.length || 0) > 0) && (
+                  <Badge variant="secondary" className="ml-2 text-xs">
+                    {(order.documents?.length || 0) + (order.dies?.length || 0)}
+                  </Badge>
+                )}
+              </Button>
+            )}
           </div>
         )}
 

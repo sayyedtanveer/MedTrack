@@ -10,6 +10,7 @@ import SalesOrderDetailPage from './pages/SalesOrderDetailPage';
 import SalesOrderFormPage from './pages/SalesOrderFormPage';
 import ClientsListPage from './pages/ClientsListPage';
 import ClientFormPage from './pages/ClientFormPage';
+import ClientHistoryPage from './pages/ClientHistoryPage';
 import PriceListsPage from './pages/PriceListsPage';
 import PriceListFormPage from './pages/PriceListFormPage';
 import PriceListDetailPage from './pages/PriceListDetailPage';
@@ -48,6 +49,8 @@ export const salesRoutes: RouteObject[] = [
         path: 'clients/new',
         element: <ClientFormPage />,
       },
+      { path: 'clients/history', element: <ClientHistoryPage /> },
+      { path: 'clients/:id', element: <ClientHistoryPage /> },
       {
         path: 'clients/:id/edit',
         element: <ClientFormPage />,

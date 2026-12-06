@@ -103,11 +103,11 @@ class ResendEmailService(IEmailService):
             )
 
         except Exception as ex:
-            logger.exception(
+            logger.warning(
                 "Failed to send email via Resend",
                 extra={
-                    "to": to,
                     "subject": subject,
+                    "error_type": type(ex).__name__,
                 },
             )
-            raise ex
+            raise

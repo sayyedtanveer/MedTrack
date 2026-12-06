@@ -74,6 +74,19 @@ cp frontend/.env.example frontend/.env
 
 Do not commit either `.env` file. They may contain passwords or API keys.
 
+### Password reset email
+
+To send password reset links for staff and client accounts, create a Resend API key with sending access in the team that owns your verified sending domain. Set these values in the backend `.env` file and restart the API:
+
+```dotenv
+EMAIL_BACKEND=resend
+RESEND_API_KEY=<your Resend sending key>
+RESEND_FROM_EMAIL="MedTrack <noreply@your-verified-domain.example>"
+FRONTEND_URL=https://your-medtrack-frontend.example
+```
+
+Use the frontend address that recipients can open. A localhost URL works only from the device running the local frontend. The `resend.dev` test sender is limited to testing and cannot deliver password resets to arbitrary staff or client addresses. If the request page gives a generic acknowledgment and no email arrives, check the API logs and Resend email activity for a delivery error.
+
 ## 4. Start PostgreSQL and Redis
 
 From the repository root:

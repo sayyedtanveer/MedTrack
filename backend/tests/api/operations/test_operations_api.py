@@ -5,111 +5,70 @@ from httpx import AsyncClient
 from uuid import uuid4
 
 
+OPERATIONS_PATH = "/api/v1/manufacturing/operations"
+
+
+async def create_operation(client: AsyncClient, payload: dict) -> dict:
+    response = await client.post(
+        OPERATIONS_PATH,
+        json={**payload, "operation_code": uuid4().hex[:8].upper()},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
 @pytest.mark.asyncio
 class TestOperationsAPI:
-    """Test operations API endpoints."""
-
     async def test_create_operation_success(
-        self, authenticated_async_client: AsyncClient, operation_payload: dict
+        self, authenticated_async_client: AsyncClient, operation_payload: dict,
     ):
-        """Test successful operation creation (201)."""
-        response = await authenticated_async_client.post(
-            "/api/v1/operations",
-            json=operation_payload,
-        )
-        
-        assert response.status_code in [200, 201]
+        operation = await create_operation(authenticated_async_client, operation_payload)
+        assert operation["name"] == operation_payload["name"]
 
-    async def test_create_operation_validation_error(
-        self, authenticated_async_client: AsyncClient
-    ):
-        """Test operation creation with invalid data (422)."""
-        invalid_payload = {
-            "code": "",  # Empty code
-            "name": "Invalid Operation",
-        }
-        
+    async def test_create_operation_validation_error(self, authenticated_async_client: AsyncClient):
         response = await authenticated_async_client.post(
-            "/api/v1/operations",
-            json=invalid_payload,
+            OPERATIONS_PATH, json={"operation_code": "", "name": "Invalid Operation"},
         )
-        
-        assert response.status_code in [400, 422]
+        assert response.status_code == 422
 
     async def test_get_operation_success(
-        self, authenticated_async_client: AsyncClient
+        self, authenticated_async_client: AsyncClient, operation_payload: dict,
     ):
-        """Test getting operation (200)."""
-        operation_id = str(uuid4())
-        
-        response = await authenticated_async_client.get(
-            f"/api/v1/operations/{operation_id}",
-        )
-        
-        assert response.status_code in [200, 404]
+        operation = await create_operation(authenticated_async_client, operation_payload)
+        response = await authenticated_async_client.get(f"{OPERATIONS_PATH}/{operation['id']}")
+        assert response.status_code == 200, response.text
+        assert response.json()["id"] == operation["id"]
 
-    async def test_get_nonexistent_operation_not_found(
-        self, authenticated_async_client: AsyncClient
-    ):
-        """Test getting non-existent operation (404)."""
-        nonexistent_id = str(uuid4())
-        
-        response = await authenticated_async_client.get(
-            f"/api/v1/operations/{nonexistent_id}",
-        )
-        
+    async def test_get_nonexistent_operation_not_found(self, authenticated_async_client: AsyncClient):
+        response = await authenticated_async_client.get(f"{OPERATIONS_PATH}/{uuid4()}")
         assert response.status_code == 404
 
-    async def test_list_operations_success(
-        self, authenticated_async_client: AsyncClient
-    ):
-        """Test listing operations (200)."""
-        response = await authenticated_async_client.get(
-            "/api/v1/operations",
-            params={"page": 1, "page_size": 50},
-        )
-        
+    async def test_list_operations_success(self, authenticated_async_client: AsyncClient):
+        response = await authenticated_async_client.get(OPERATIONS_PATH)
         assert response.status_code == 200
 
     async def test_update_operation_success(
-        self, authenticated_async_client: AsyncClient
+        self, authenticated_async_client: AsyncClient, operation_payload: dict,
     ):
-        """Test updating operation (200)."""
-        operation_id = str(uuid4())
-        update_payload = {
-            "estimated_time_hours": 3.0,
-            "estimated_labor_cost": 75.00,
-        }
-        
+        operation = await create_operation(authenticated_async_client, operation_payload)
         response = await authenticated_async_client.put(
-            f"/api/v1/operations/{operation_id}",
-            json=update_payload,
+            f"{OPERATIONS_PATH}/{operation['id']}", json={"estimated_time_minutes": 90},
         )
-        
-        assert response.status_code in [200, 404, 422]
+        assert response.status_code == 200, response.text
+        assert float(response.json()["estimated_time_minutes"]) == 90
 
     async def test_delete_operation_soft_delete(
-        self, authenticated_async_client: AsyncClient
+        self, authenticated_async_client: AsyncClient, operation_payload: dict,
     ):
-        """Test soft delete of operation (204)."""
-        operation_id = str(uuid4())
-        
-        response = await authenticated_async_client.delete(
-            f"/api/v1/operations/{operation_id}",
-        )
-        
-        assert response.status_code in [200, 204, 404]
+        operation = await create_operation(authenticated_async_client, operation_payload)
+        path = f"{OPERATIONS_PATH}/{operation['id']}"
+        response = await authenticated_async_client.delete(path)
+        assert response.status_code == 204, response.text
+        assert (await authenticated_async_client.get(path)).status_code == 404
 
-    async def test_unauthorized_access_denied(
-        self, async_client: AsyncClient, operation_payload: dict
-    ):
-        """Test unauthorized access (401)."""
-        response = await async_client.post(
-            "/api/v1/operations",
-            json=operation_payload,
-        )
-        
-        assert response.status_code in [401, 403]
+    async def test_unauthorized_access_denied(self, async_client: AsyncClient):
+        response = await async_client.post(OPERATIONS_PATH, json={"name": "Unauthorized operation"})
+        assert response.status_code in (401, 403)
 
 
 @pytest.mark.asyncio

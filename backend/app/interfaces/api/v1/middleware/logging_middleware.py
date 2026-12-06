@@ -41,7 +41,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 
         try:
             tenant_id = request.headers.get("X-Tenant-ID")
-            logger.info("Request headers Authorization=%s, X-Tenant-ID=%s", request.headers.get("Authorization"), tenant_id)
+            logger.debug("Request authentication header present=%s", bool(request.headers.get("Authorization")))
             payload = None
             auth_header = request.headers.get("Authorization", "")
             if auth_header.startswith("Bearer "):

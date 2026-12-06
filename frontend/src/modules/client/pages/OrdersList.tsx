@@ -13,7 +13,25 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { clientOrderStatusClasses, clientService } from "../services/client.service"
 import { formatCurrency, formatDate, formatStatusLabel } from "../utils/formatters"
 
-const orderStatuses = ["ALL", "DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "CONFIRMED", "PROCESSING", "PRODUCTION", "QC", "READY", "SHIPPED", "DELIVERED", "COMPLETED", "CANCELLED"]
+const orderStatuses = [
+  "ALL",
+  "DRAFT",
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "REJECTED",
+  "CONFIRMED",
+  "PROCESSING",
+  "PRODUCTION",
+  "QC",
+  "READY",
+  "READY_FOR_DISPATCH",
+  "SHIPPED",
+  "DELIVERED",
+  "INVOICED",
+  "PAYMENT_RECEIVED",
+  "COMPLETED",
+  "CANCELLED",
+]
 const pageSize = 10
 
 export default function OrdersList() {

@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from contextlib import asynccontextmanager
 
 import pytest
 from fastapi import FastAPI
@@ -46,12 +47,17 @@ def build_service_stub() -> SimpleNamespace:
 
 def build_test_client(monkeypatch: pytest.MonkeyPatch, service: SimpleNamespace) -> tuple[TestClient, JWTHandler]:
     jwt_handler = JWTHandler("client-route-secret-key-with-32-bytes", "HS256", 60)
+    @asynccontextmanager
+    async def active_tenant_session():
+        session = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(scalar_one_or_none=lambda: "active")))
+        yield session
+
     app = FastAPI()
     app.state.container = SimpleNamespace(
         jwt_handler=jwt_handler,
         password_hasher=object(),
         email_service=object(),
-        session_factory=lambda: None,
+        session_factory=active_tenant_session,
         environment="test",
     )
     app.include_router(client_routes.router)
@@ -168,7 +174,7 @@ def test_client_auth_routes(monkeypatch: pytest.MonkeyPatch):
     response = client.post("/client/auth/refresh", headers=headers)
     assert response.status_code == 400
 
-    service.request_password_reset.return_value = {"message": "queued", "reset_token": "reset-token"}
+    service.request_password_reset.return_value = {"message": "queued"}
     response = client.post(
         "/client/auth/forgot-password",
         json={"email": "client@example.com", "tenant_id": str(tenant_id)},
@@ -417,5 +423,5 @@ def test_client_portal_dependency_guards(monkeypatch: pytest.MonkeyPatch):
         cid="not-a-uuid",
     )
     response = client.get("/client/dashboard", headers=invalid_client_headers)
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Invalid client id in token"
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid token: client_id (cid) is not a valid UUID"

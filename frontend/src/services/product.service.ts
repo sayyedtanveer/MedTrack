@@ -135,6 +135,11 @@ export const productService = {
     return data;
   },
 
+  async getVariantImages(variantId: string): Promise<ProductImageListResponse> {
+    const { data } = await apiClient.get<ProductImageListResponse>(`/products/variants/${variantId}/images`);
+    return data;
+  },
+
   async uploadTemplateImage(templateId: string, file: File): Promise<{ message: string; image_id: string }> {
     const formData = new FormData()
     formData.append("file", file)

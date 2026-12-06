@@ -22,9 +22,13 @@ import SalesOrderActionPanel from '@/modules/sales/components/SalesOrderActionPa
 import { OrderProductionCompletion } from '../components/OrderProductionCompletion';
 import DispatchPanel from '@/modules/sales/components/DispatchPanel';
 import { SO_STATUS_COLOR_MAP } from '@/modules/sales/components/SalesOrderStatusConfig';
+import { ClientHistoryFiles } from '@/modules/sales/components/ClientHistoryFiles';
+import {
+  SalesOrderResourceSelector,
+  type SalesOrderResourceSelection,
+} from '@/modules/sales/components/SalesOrderResourceSelector';
 import { financeService, type Invoice } from '@/services/finance.service';
 import { AuditHistoryTab } from '@/components/shared/AuditHistoryTab';
-import { useToast } from '@/hooks/use-toast';
 import { toast as sonnerToast } from 'sonner';
 import {
   DropdownMenu,
@@ -45,6 +49,7 @@ import { productService } from '@/services/product.service';
 import type { ItemVariantSearchItem } from '@/types/bom.types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AssistantEngine } from '@/lib/assistant/AssistantEngine';
+import { usePermissions } from '@/hooks/usePermissions';
 import { MedTrackAssistant } from '@/components/shared/assistant/MedTrackAssistant';
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -67,7 +72,7 @@ const LINE_STATUS_COLORS: Record<string, string> = {
 export default function SalesOrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { toast: _toast } = useToast();
+  const { hasPermission } = usePermissions();
   const [order, setOrder] = useState<SalesOrder | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +83,13 @@ export default function SalesOrderDetailPage() {
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [resourcesDialogOpen, setResourcesDialogOpen] = useState(false);
+  const [resourcesDraft, setResourcesDraft] = useState<SalesOrderResourceSelection>({
+    documents: [],
+    dies: [],
+    confirmed: false,
+  });
+  const [resourcesSaving, setResourcesSaving] = useState(false);
 
   // New Line Item State
   const [newLine, setNewLine] = useState({
@@ -158,6 +170,9 @@ export default function SalesOrderDetailPage() {
           break;
         case 'approve':
           updated = await ordersApi.approve(order.id);
+          break;
+        case 'reopen':
+          updated = await ordersApi.reopenForRevision(order.id);
           break;
         case 'reject':
           updated = await ordersApi.reject(order.id);
@@ -278,6 +293,8 @@ export default function SalesOrderDetailPage() {
         // If BOM fetch fails, fall through — backend will reject if BOM is invalid
       }
 
+      const revisionIds = (order.documents ?? []).map((doc) => doc.revision_id);
+      const dieIds = (order.dies ?? []).map((die) => die.die_id);
       await workOrderService.create({
         product_id: line.product_id,
         bom_id: bomId,
@@ -286,6 +303,9 @@ export default function SalesOrderDetailPage() {
         due_date: order.delivery_date,
         sales_order_id: order.id,
         notes: `Remaining quantity for SO ${order.order_number}, Line ${lineId}`,
+        document_revision_ids: revisionIds,
+        die_ids: dieIds,
+        document_permission_confirmed: revisionIds.length > 0,
       });
       
       setError(null);
@@ -321,6 +341,45 @@ export default function SalesOrderDetailPage() {
     }
   };
 
+
+  const handleOpenResourcesDialog = () => {
+    if (!order) return;
+    const docs = (order.documents ?? []).map((doc) => ({
+      id: doc.revision_id,
+      title: doc.title,
+      document_number: doc.document_number,
+      category: doc.category,
+      revision: doc.revision_code,
+      file_name: doc.file_name,
+      content_type: doc.content_type,
+      status: doc.status,
+      reference: doc.reference,
+      source: 'Design Library',
+      created_at: doc.created_at,
+      download_url: doc.download_url,
+    }));
+    const dies = (order.dies ?? []).map((die) => ({
+      id: die.die_id,
+      code: die.specification.code,
+      description: die.specification.description,
+      id1: die.specification.id1,
+      id2: die.specification.id2,
+      length: die.specification.length,
+      raw_model: die.specification.raw_model,
+      price: die.specification.price,
+      glass_size: die.specification.glass_size,
+      is_active: true,
+      has_image: die.has_image,
+      image_type: die.image_type,
+      created_at: die.created_at,
+    }));
+    setResourcesDraft({
+      documents: docs,
+      dies,
+      confirmed: docs.length > 0,
+    });
+    setResourcesDialogOpen(true);
+  };
 
   if (loading) {
     return (
@@ -368,6 +427,20 @@ export default function SalesOrderDetailPage() {
         const guidance = AssistantEngine.getGuidance(order);
         return guidance ? <MedTrackAssistant guidance={guidance} /> : null;
       })()}
+
+      {(order.status === OrderStatus.REJECTED || (order.status === OrderStatus.DRAFT && order.rejected_at)) && (
+        <Card id="rejection">
+          <CardHeader><CardTitle>Rejection Review</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <p>{order.approval_notes || 'No rejection notes were recorded.'}</p>
+            {order.status === OrderStatus.REJECTED && hasPermission('sales:write') && (
+              <Button disabled={actionLoading} onClick={() => void handleStatusChange('reopen')}>
+                Reopen as Draft
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
@@ -470,6 +543,72 @@ export default function SalesOrderDetailPage() {
               <p className="text-gray-900 bg-gray-50 p-3 rounded">{order.notes}</p>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Linked Docs & Design and Dies */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
+          <div>
+            <CardTitle>Docs &amp; Design and Dies</CardTitle>
+            <CardDescription>
+              Drawings, technical documents, and die specifications linked to this sales order
+            </CardDescription>
+          </div>
+          {(order.status === OrderStatus.DRAFT || order.status === OrderStatus.PENDING_APPROVAL) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleOpenResourcesDialog}
+            >
+              <Edit2 className="mr-2 h-4 w-4" />
+              Edit Docs &amp; Dies
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div>
+            <h4 className="text-sm font-semibold text-gray-800 mb-3">Linked Docs &amp; Design</h4>
+            <ClientHistoryFiles
+              files={(order.documents ?? []).map((doc) => ({
+                id: doc.revision_id,
+                title: doc.title,
+                file_name: doc.file_name,
+                content_type: doc.content_type,
+                revision: doc.revision_code,
+                source: doc.category || 'Design Library',
+                order_reference: order.order_number,
+                product_name: doc.reference || '',
+                historical_year: null,
+                created_at: doc.created_at,
+                reusable: false,
+                download_url: doc.download_url,
+              }))}
+            />
+          </div>
+
+          <div className="border-t pt-5">
+            <h4 className="text-sm font-semibold text-gray-800 mb-3">Linked Dies</h4>
+            {(order.dies ?? []).length === 0 ? (
+              <p className="text-sm text-gray-500">No dies linked to this sales order.</p>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {(order.dies ?? []).map((die) => (
+                  <div key={die.id} className="rounded-xl border bg-gray-50/50 p-4 text-sm space-y-1">
+                    <div className="font-semibold text-gray-900">
+                      {die.specification.code} · {die.specification.description}
+                    </div>
+                    <div className="text-xs text-gray-600">
+                      ID1 {die.specification.id1 ?? '—'} · ID2 {die.specification.id2 ?? '—'} ·
+                      Length {die.specification.length ?? '—'} · Raw Model{' '}
+                      {die.specification.raw_model || '—'} · Glass{' '}
+                      {die.specification.glass_size || '—'} · Price {die.specification.price || '0'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
 
@@ -712,6 +851,7 @@ export default function SalesOrderDetailPage() {
         actionLoading={actionLoading}
         confirmError={confirmError}
         onAction={handleStatusChange}
+        onEditResources={handleOpenResourcesDialog}
         guidance={AssistantEngine.getGuidance(order)}
       />
 
@@ -889,6 +1029,66 @@ export default function SalesOrderDetailPage() {
           </DialogContent>
         </Dialog>
       )}
+      {/* Edit Linked Docs & Dies Dialog (DRAFT and PENDING_APPROVAL orders) */}
+      <Dialog
+        open={resourcesDialogOpen}
+        onOpenChange={(open) => {
+          if (!resourcesSaving) setResourcesDialogOpen(open);
+        }}
+      >
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Docs &amp; Design and Dies</DialogTitle>
+            <DialogDescription>
+              Select approved Docs &amp; Design and active Dies to link to order {order.order_number}.
+            </DialogDescription>
+          </DialogHeader>
+          <SalesOrderResourceSelector
+            value={resourcesDraft}
+            onChange={setResourcesDraft}
+            disabled={resourcesSaving}
+          />
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={resourcesSaving}
+              onClick={() => setResourcesDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={
+                resourcesSaving ||
+                (resourcesDraft.documents.length > 0 && !resourcesDraft.confirmed)
+              }
+              onClick={async () => {
+                setResourcesSaving(true);
+                try {
+                  const updated = await ordersApi.updateResources(order.id, {
+                    document_revision_ids: resourcesDraft.documents.map((d) => d.id),
+                    die_ids: resourcesDraft.dies.map((d) => d.id),
+                    document_permission_confirmed: resourcesDraft.confirmed,
+                  });
+                  setOrder(updated);
+                  setResourcesDialogOpen(false);
+                  sonnerToast.success('Docs & Design and Dies updated');
+                } catch (err: any) {
+                  const msg = err?.isAxiosError
+                    ? extractErrorMessage(err)
+                    : err instanceof Error
+                      ? err.message
+                      : 'Failed to update order resources';
+                  sonnerToast.error('Update Failed', { description: msg });
+                } finally {
+                  setResourcesSaving(false);
+                }
+              }}
+            >
+              {resourcesSaving ? 'Saving…' : 'Save Changes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

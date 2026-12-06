@@ -6,6 +6,7 @@ export type { WorkOrderStatus };
 export interface WorkOrderSummary {
   id: string;
   wo_number: string;
+  sales_order_id?: string | null;
   product_id: string;
   product_name?: string;  // Product variant name
   product_code?: string;  // Product variant code
@@ -78,6 +79,9 @@ export interface MaterialAvailabilityPreview {
 }
 
 export interface CreateWorkOrderPayload {
+  document_revision_ids?: string[];
+  die_ids?: string[];
+  document_permission_confirmed?: boolean;
   product_id: string;
   bom_id: string;
   planned_quantity: number;
@@ -95,7 +99,7 @@ export interface IssueMaterialPayload {
 }
 
 export interface RecordProductionPayload {
-  job_card_id: string;
+  job_card_id?: string;
   produced_quantity: number;
   scrap_quantity?: number;
   notes?: string;
@@ -204,16 +208,16 @@ const workOrderService = {
 
   // QC Actions
   qcApprove: (id: string) =>
-    apiClient.post<{ status: string }>(`${BASE}/${id}/qc-approve`, {}),
+    apiClient.post<{ status: string }>(`${BASE}/${id}/qc/approve`, {}),
 
   qcReject: (id: string, data: { reason: string }) =>
-    apiClient.post<{ status: string }>(`${BASE}/${id}/qc-reject`, data),
+    apiClient.post<{ status: string }>(`${BASE}/${id}/qc/reject`, data),
 
   sendToRework: (id: string) =>
-    apiClient.post<{ status: string }>(`${BASE}/${id}/qc-rework`, {}),
+    apiClient.post<{ status: string }>(`${BASE}/${id}/qc/send-to-rework`, {}),
 
   scrap: (id: string, data: { reason: string }) =>
-    apiClient.post<{ status: string }>(`${BASE}/${id}/scrap`, data),
+    apiClient.post<{ status: string }>("/quality-control/scrap", { work_order_id: id, scrap_reason: data.reason }),
 
   // FG Receipt
   receiveFG: (id: string) =>

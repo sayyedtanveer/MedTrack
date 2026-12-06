@@ -46,7 +46,7 @@ class UpdateMaterialRequest(BaseModel):
     is_batch_tracked: Optional[bool] = None
     is_serialized: Optional[bool] = None
     is_active: Optional[bool] = None
-    current_cost: Optional[Decimal] = Field(None, ge=0, description="Standard cost per unit")
+    current_cost: Optional[Decimal] = Field(None, ge=0, le=Decimal("999999999.9999"), description="Standard cost per unit")
     inspection_required: Optional[bool] = None
     inspection_template_id: Optional[uuid.UUID] = None
 

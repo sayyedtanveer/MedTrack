@@ -55,6 +55,8 @@ class SalesOrder(AggregateRoot):
         rejected_at: datetime | None = None,
         approval_notes: str | None = None,
         lines: list | None = None,
+        documents: list | None = None,
+        dies: list | None = None,
         is_active: bool = True,
         is_deleted: bool = False,
         deleted_at: datetime | None = None,
@@ -98,6 +100,8 @@ class SalesOrder(AggregateRoot):
         
         # Content
         self.lines: list = lines or []  # List[SalesOrderLine]
+        self.documents: list = documents or []
+        self.dies: list = dies or []
         self.notes = notes
         self.created_by = created_by
         self.approver_id = approver_id
@@ -212,7 +216,7 @@ class SalesOrder(AggregateRoot):
             OrderStatus.PROCESSING,
             OrderStatus.CANCELLED,
         ],
-        OrderStatus.REJECTED: [],
+        OrderStatus.REJECTED: [OrderStatus.DRAFT],
         # CONFIRMED → READY_FOR_DISPATCH (Gap #4): FG fully reserved path
         # CONFIRMED → PROCESSING / PRODUCTION: production-required path
         OrderStatus.CONFIRMED: [
@@ -305,6 +309,15 @@ class SalesOrder(AggregateRoot):
         self.approver_id = approver_id
         self.rejected_at = datetime.now(timezone.utc)
         self.approval_notes = notes
+        self._touch()
+
+    def reopen_for_revision(self) -> None:
+        """Return a rejected order to draft while preserving the review notes."""
+        if self.status != OrderStatus.REJECTED:
+            raise InvalidStatusTransitionError("Only rejected sales orders can be reopened")
+        self.status = OrderStatus.DRAFT
+        self.approver_id = None
+        self.submitted_at = None
         self._touch()
 
     def confirm(self) -> None:
@@ -425,6 +438,8 @@ class SalesOrder(AggregateRoot):
             "item_count": len(self.lines),
             "item_summary": getattr(self, "item_summary", None),
             "lines": [line.to_dict() for line in self.lines],
+            "documents": list(getattr(self, "documents", []) or []),
+            "dies": list(getattr(self, "dies", []) or []),
             "notes": self.notes,
             "created_by": self.created_by,
             "approver_id": str(self.approver_id) if self.approver_id else None,

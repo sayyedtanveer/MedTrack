@@ -36,6 +36,9 @@ class FakeExecuteResult:
     def scalars(self):
         return FakeScalarResult(self._items)
 
+    def all(self):
+        return list(self._items)
+
 
 class FakeSession:
     def __init__(self, scalar_values=None, execute_values=None, get_values=None):
@@ -89,12 +92,12 @@ class FakeEmailService:
 class FakeNotificationService:
     instances: list["FakeNotificationService"] = []
 
-    def __init__(self, _session):
+    def __init__(self, _session, **_kwargs):
         self.broadcasts = []
         self.sends = []
         FakeNotificationService.instances.append(self)
 
-    async def broadcast_to_role(self, **payload):
+    async def broadcast_to_permission(self, **payload):
         self.broadcasts.append(payload)
         return 1
 
@@ -194,9 +197,13 @@ async def test_login_refresh_reset_and_password_reset_flows():
     assert refreshed["token_type"] == "bearer"
 
     reset_request = await service.request_password_reset(user.email, tenant_id)
-    assert "reset_token" in reset_request
+    assert "reset_token" not in reset_request
     assert isinstance(session.added[-1], PasswordResetTokenModel)
-    assert service.email_service.sent
+    message = service.email_service.sent[0]
+    assert "/client/login?mode=reset#token=" in message["body"]
+    token = message["body"].split("#token=", 1)[1].split()[0]
+    assert session.added[-1].token_hash == service._hash_token(token)
+    assert token not in str(reset_request)
 
     token_row = PasswordResetTokenModel(
         id=uuid.uuid4(),
@@ -262,17 +269,16 @@ async def test_dashboard_tracking_credit_profile_and_notification_flows(monkeypa
         id=uuid.uuid4(),
         tenant_id=tenant_id,
         user_id=user.id,
-        type="ORDER_SHIPPED",
+        notification_type="ORDER_SHIPPED",
         title="Shipped",
         message="On the way",
         reference_type="sales_order",
         reference_id=order.id,
         is_read=False,
-        sent_at=datetime.now(timezone.utc),
-        email_sent=False,
+        created_at=datetime.now(timezone.utc),
     )
     session = FakeSession(
-        scalar_values=[4, 2, Decimal("220.00"), Decimal("80.00"), 1, 1, note],
+        scalar_values=[4, 2, Decimal("220.00"), Decimal("80.00"), None, 1, 1],
         execute_values=[FakeExecuteResult([note])],
     )
     service = build_service(session)
@@ -386,6 +392,7 @@ async def test_reorder_invoice_address_and_support_flows(monkeypatch):
     service = build_service(session)
     service._get_client_order = AsyncMock(side_effect=[source_order, source_order])
     service._next_order_number = AsyncMock(return_value="SO-20260329-099")
+    service._resolve_unit_price = AsyncMock(return_value=50)
     service._estimate_availability = AsyncMock(
         return_value={
             "source": "material_stock",
@@ -402,6 +409,10 @@ async def test_reorder_invoice_address_and_support_flows(monkeypatch):
     service._ensure_single_default_address = AsyncMock()
 
     reorder = await service.create_reorder(tenant_id, client.id, source_order.id)
+    draft_order = next(item for item in session.added if isinstance(item, SalesOrderModel))
+    draft_line = draft_order.lines[0]
+    assert (draft_line.product_id, draft_line.quantity) == (source_order.lines[0].product_id, source_order.lines[0].quantity)
+    assert service._resolve_unit_price.await_args.kwargs["price_date"] == date.today()
     invoices = await service.list_invoices(tenant_id, client.id, status="overdue")
     pdf_name, pdf_bytes = await service.build_invoice_pdf(tenant_id, client.id, invoice.id)
     created_address = await service.create_address(tenant_id, client.id, {"type": "shipping", "address_line1": "Dock", "is_default": True})
@@ -421,7 +432,7 @@ async def test_reorder_invoice_address_and_support_flows(monkeypatch):
     assert updated_address["label"] == "Updated"
     assert deleted == {"status": "deleted"}
     assert support["status"] == "submitted"
-    assert len(FakeNotificationService.instances[0].broadcasts) == 3
+    assert len(FakeNotificationService.instances[0].broadcasts) == 1
     assert len(faq) == 3
 
 
@@ -476,10 +487,16 @@ async def test_cancellation_validation_and_notification_generation(monkeypatch):
 
     monkeypatch.setattr(client_service_module, "NotificationService", FakeNotificationService)
     FakeNotificationService.instances.clear()
+    completed_order = make_order(tenant_id, client.id, status="COMPLETED")
+    service._get_client_order = AsyncMock(return_value=completed_order)
+    with pytest.raises(ValueError, match="can no longer be cancelled"):
+        await service.request_order_cancellation(tenant_id, client.id, user.id, completed_order.id)
+    assert service.session.commits == 0
+
     service._get_client_order = AsyncMock(return_value=confirmed_order)
     cancelled = await service.request_order_cancellation(tenant_id, client.id, user.id, confirmed_order.id)
     assert cancelled == {"status": "requested"}
-    assert len(FakeNotificationService.instances[0].broadcasts) == 3
+    assert len(FakeNotificationService.instances[0].broadcasts) == 1
 
     execute_values = [
         FakeExecuteResult([confirmed_order]),
@@ -501,7 +518,7 @@ async def test_cancellation_validation_and_notification_generation(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_public_wrappers_and_lookup_guards():
+async def test_public_wrappers_and_lookup_guards(monkeypatch):
     tenant_id = uuid.uuid4()
     client = make_client(tenant_id)
     user = make_user(tenant_id, client.id)
@@ -572,12 +589,13 @@ async def test_public_wrappers_and_lookup_guards():
         used_at=None,
         created_at=datetime.now(timezone.utc),
     )
-    session = FakeSession(scalar_values=[user, order, invoice, user, client, client, order, invoice, address, token_row])
+    session = FakeSession(scalar_values=[user, user, order, invoice, user, client, client, order, invoice, address, token_row])
     service = build_service(session)
     service._query_orders = AsyncMock(return_value={"items": ["ok"]})
     service._serialize_order = AsyncMock(return_value={"id": str(order.id)})
     service._get_or_create_notification_settings = AsyncMock(return_value=settings)
 
+    monkeypatch.setattr(client_service_module, "role_has_permission", AsyncMock(return_value=True))
     lookup_user = await service._get_client_user_by_email(user.email, tenant_id)
     wrapper_orders = await service.list_orders(tenant_id, client.id, 2, 25, "draft", "SO-")
     wrapper_order = await service.get_order(tenant_id, client.id, order.id)

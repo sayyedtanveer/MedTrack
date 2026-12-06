@@ -540,6 +540,13 @@ class InventoryService:
         )
         return missing
 
+    async def _require_located_stock_balance(self, model: MaterialModel) -> None:
+        located = await self._sum_all_stock_levels(model.tenant_id, model.id)
+        if Decimal(str(model.current_stock)) > located:
+            raise ValueError("Assign existing unlocated stock to a location before receiving additional stock")
+        if Decimal(str(model.current_stock)) < located:
+            raise ValueError("Location balances exceed total stock; review the existing balances first")
+
     async def add_stock(
         self,
         *,
@@ -559,11 +566,7 @@ class InventoryService:
         if quantity <= 0:
             raise ValueError("quantity must be positive")
         model = await self._lock_material(tenant_id, material_id)
-        located = await self._sum_all_stock_levels(tenant_id, material_id)
-        if Decimal(str(model.current_stock)) > located:
-            raise ValueError("Assign existing unlocated stock to a location before receiving additional stock")
-        if Decimal(str(model.current_stock)) < located:
-            raise ValueError("Location balances exceed total stock; review the existing balances first")
+        await self._require_located_stock_balance(model)
         loc = await self._internal_stock_location(tenant_id, to_location_id or model.location_id)
         await self._add_bucket_quantity(
             tenant_id=tenant_id, material_id=material_id, location_id=loc,
@@ -614,6 +617,12 @@ class InventoryService:
             raise ValueError("quantity must be positive")
         model = await self._lock_material(tenant_id, material_id)
 
+        available = await self._available_for_locked_material(model)
+        if quantity > available:
+            raise InsufficientStockError(
+                f"Insufficient available stock for {material_id}: requested {quantity}, available {available}"
+            )
+
         loc = from_location_id
         if await self._has_stock_levels(tenant_id, material_id):
             if loc is not None:
@@ -634,12 +643,6 @@ class InventoryService:
             await self._sync_material_total_from_buckets(model)
         else:
             current = Decimal(str(model.current_stock))
-            reserved = Decimal(str(model.reserved_stock))
-            available = current - reserved
-            if quantity > available:
-                raise InsufficientStockError(
-                    f"Insufficient available stock for {material_id}: requested {quantity}, available {available}"
-                )
             model.current_stock = float(current - quantity)
 
         await self._log_transaction(
@@ -1453,6 +1456,7 @@ class InventoryService:
     ) -> None:
         """GRN: receipt into warehouse; pending_inspection or available based on material flag."""
         model = await self._lock_material(tenant_id, material_id)
+        await self._require_located_stock_balance(model)
         loc = warehouse_location_id or await self._default_warehouse_location(tenant_id)
         if loc is None:
             raise ValueError("No warehouse location configured for this tenant")

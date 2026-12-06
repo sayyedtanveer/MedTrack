@@ -120,7 +120,7 @@ export default function PlatformTenants() {
     try {
       await Promise.all(Array.from(selectedIds).map(id => approveMutation.mutateAsync(id)))
       setSelectedIds(new Set())
-    } catch (error) {
+    } catch {
       // Errors handled by useShowError inside the mutation
     }
   }
@@ -132,7 +132,7 @@ export default function PlatformTenants() {
     try {
       await Promise.all(Array.from(selectedIds).map(id => rejectMutation.mutateAsync({ tenantId: id, data: { reason } })))
       setSelectedIds(new Set())
-    } catch (error) {
+    } catch {
       // Errors handled by useShowError inside the mutation
     }
   }
@@ -144,7 +144,7 @@ export default function PlatformTenants() {
     try {
       await Promise.all(Array.from(selectedIds).map(id => suspendMutation.mutateAsync({ tenantId: id, data: { reason } })))
       setSelectedIds(new Set())
-    } catch (error) {
+    } catch {
       // Errors handled by useShowError inside the mutation
     }
   }

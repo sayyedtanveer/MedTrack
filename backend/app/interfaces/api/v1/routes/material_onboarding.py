@@ -6,7 +6,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from difflib import SequenceMatcher
 from typing import Any, Dict, List, Optional
 
@@ -319,29 +319,26 @@ def _validate_row(
     shelf_life_val = None
     decimal_precision_val = None
     
-    # Stock and inventory numeric fields
+    # Validate numeric stock fields once, so each invalid input gets one clear issue.
     for field in ("reorder_level", "min_stock", "max_stock", "reorder_quantity", "moq"):
         val = data.get(field, "")
         if val:
             try:
-                num_val = float(str(val).replace(",", ""))
-                if num_val < 0:
-                    issues.append({"field": field, "severity": "error", "message": f"{friendly(field)} cannot be negative"})
-                elif num_val > 999_999_999.99:
-                    issues.append({"field": field, "severity": "error", "message": f"{friendly(field)} cannot exceed 999,999,999.99"})
-                else:
-                    if field == "min_stock":
-                        min_stock_val = num_val
-                    elif field == "max_stock":
-                        max_stock_val = num_val
-                    elif field == "reorder_level":
-                        reorder_level_val = num_val
-                    elif field == "reorder_quantity":
-                        reorder_qty_val = num_val
-                    elif field == "moq":
-                        moq_val = num_val
-            except ValueError:
-                issues.append({"field": field, "severity": "error", "message": f"{friendly(field)} must be a valid number"})
+                from backend.app.application.inventory.services.onboarding_pricing import parse_import_decimal
+                num_val = parse_import_decimal(val)
+            except ValueError as exc:
+                issues.append({"field": field, "severity": "error", "message": f"{friendly(field)}: {exc}"})
+                continue
+            if field == "min_stock":
+                min_stock_val = float(num_val)
+            elif field == "max_stock":
+                max_stock_val = float(num_val)
+            elif field == "reorder_level":
+                reorder_level_val = float(num_val)
+            elif field == "reorder_quantity":
+                reorder_qty_val = float(num_val)
+            elif field == "moq":
+                moq_val = float(num_val)
     
     # Lead time validation (days)
     lead_time_str = str(data.get("lead_time", "")).strip()
@@ -381,29 +378,27 @@ def _validate_row(
 
     # Opening stock validation: numeric, >= 0, max 999,999,999.99
     opening_stock_val = str(data.get("opening_stock", "")).strip()
-    opening_stock_num = None
+    opening_stock_num: Decimal | None = None
     if opening_stock_val:
         try:
-            opening_stock_num = float(opening_stock_val.replace(",", ""))
-            if opening_stock_num < 0:
-                issues.append({
-                    "field": "opening_stock",
-                    "severity": "error",
-                    "message": f"{friendly('opening_stock')} must be a non-negative number",
-                })
-            elif opening_stock_num > 999_999_999.99:
+            stock = Decimal(opening_stock_val.replace(",", ""))
+            if not stock.is_finite() or stock < 0:
+                raise InvalidOperation
+            if stock > Decimal("999999999.99"):
                 issues.append({
                     "field": "opening_stock",
                     "severity": "error",
                     "message": f"{friendly('opening_stock')} must not exceed 999,999,999.99",
                 })
-        except ValueError:
+            else:
+                opening_stock_num = stock
+        except InvalidOperation:
             issues.append({
                 "field": "opening_stock",
                 "severity": "error",
                 "message": f"{friendly('opening_stock')} must be a non-negative number",
             })
-    
+
     # Stock level logic validation: min_stock <= opening_stock (if provided) <= max_stock
     if min_stock_val is not None and max_stock_val is not None:
         if min_stock_val > max_stock_val:
@@ -570,8 +565,8 @@ def _validate_row(
 
     by_code = existing_codes.get(item_code.upper()) if item_code else None
     by_name = existing_codes.get(name.upper())
-    if ((by_code and str(by_code.get("name", "")).upper() != name.upper())
-        or (item_code and by_name and str(by_name.get("item_code") or by_name.get("code") or "").upper() != item_code.upper())):
+    if ((by_code and str(by_code.get("name", "")).strip().upper() != name.upper())
+        or (item_code and by_name and str(by_name.get("item_code") or by_name.get("code") or "").strip().upper() != item_code.upper())):
         issues.append({"field": "item_code", "severity": "error", "message": "Material code/name identity conflict; use the existing material's matching code and name"})
 
     # Determine classification and protected changes
@@ -592,7 +587,7 @@ def _validate_row(
     else:
         classification = "new"
 
-    for numeric_field in ("opening_stock", "min_stock", "max_stock", "reorder_level", "reorder_quantity", "moq"):
+    for numeric_field in ("min_stock", "max_stock", "reorder_level", "reorder_quantity", "moq"):
         value = str(data.get(numeric_field, "")).strip()
         if value:
             try:

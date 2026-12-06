@@ -29,6 +29,8 @@ class WorkOrderStatus(str, enum.Enum):
     FG_RECEIVED = "FG_RECEIVED"
     COMPLETED = "COMPLETED"
     CLOSED = "CLOSED"
+    # Hold state
+    PRODUCTION_HOLD = "PRODUCTION_HOLD"
     # Rework and scrap states
     REWORK = "REWORK"
     REJECTED = "REJECTED"

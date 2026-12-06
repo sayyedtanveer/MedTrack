@@ -4,7 +4,8 @@
  * Phase 2 Frontend Integration
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PriceOverrideRecord, RecordPriceOverrideRequest } from "../types/pricing";
 import { priceOverrideApi } from "../services/pricingApi";
 
@@ -17,11 +18,9 @@ export const PriceOverridePanel: React.FC<PriceOverridePanelProps> = ({
   materialId,
   onOverrideRecorded,
 }) => {
-  const [overrides, setOverrides] = useState<PriceOverrideRecord[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const [formError, setFormError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [totalPages, setTotalPages] = useState<number>(1);
   const [showForm, setShowForm] = useState<boolean>(false);
 
   // Form state
@@ -38,25 +37,14 @@ export const PriceOverridePanel: React.FC<PriceOverridePanelProps> = ({
 
   const pageSize = 20;
 
-  useEffect(() => {
-    fetchOverrides();
-  }, [materialId, currentPage]);
-
-  const fetchOverrides = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await priceOverrideApi.list(materialId, currentPage, pageSize);
-      setOverrides(result.overrides);
-      setTotalPages(Math.ceil(result.total / pageSize));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to fetch price overrides";
-      setError(message);
-      console.error("Error fetching overrides:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const queryKey = ["price-overrides", materialId, currentPage];
+  const { data, isFetching: loading, error: queryError } = useQuery({
+    queryKey,
+    queryFn: () => priceOverrideApi.list(materialId, currentPage, pageSize),
+  });
+  const overrides = data?.overrides ?? [];
+  const totalPages = Math.ceil((data?.total ?? 0) / pageSize);
+  const error = formError ?? queryError?.message;
 
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
@@ -79,9 +67,10 @@ export const PriceOverridePanel: React.FC<PriceOverridePanelProps> = ({
     if (!validateForm()) return;
 
     setSubmitting(true);
+    setFormError(null);
     try {
       const override = await priceOverrideApi.record(formData);
-      setOverrides((prev) => [override, ...prev]);
+      void queryClient.invalidateQueries({ queryKey: ["price-overrides"] });
       setShowForm(false);
       setFormData({
         material_id: materialId || "",
@@ -94,7 +83,7 @@ export const PriceOverridePanel: React.FC<PriceOverridePanelProps> = ({
       onOverrideRecorded?.(override);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to record override";
-      setError(message);
+      setFormError(message);
       console.error("Error recording override:", err);
     } finally {
       setSubmitting(false);

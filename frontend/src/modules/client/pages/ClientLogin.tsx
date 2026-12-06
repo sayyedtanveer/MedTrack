@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { isAxiosError } from "axios"
+import { extractErrorMessage } from "@/services/api-client"
 import { useMutation } from "@tanstack/react-query"
-import { useNavigate, useSearchParams } from "react-router-dom"
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import {
   ArrowRight,
   BadgeCheck,
@@ -25,8 +27,8 @@ import { clientService } from "../services/client.service"
 
 type Mode = "login" | "forgot" | "reset"
 
-const getErrorMessage = (error: any, fallback: string) =>
-  error?.response?.data?.detail || error?.message || fallback
+const getErrorMessage = (error: unknown, fallback: string) =>
+  isAxiosError(error) ? extractErrorMessage(error) : error instanceof Error ? error.message : fallback
 
 const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 
@@ -53,18 +55,29 @@ const modeContent: Record<Mode, { title: string; description: string }> = {
   },
   reset: {
     title: "Set New Password",
-    description: "Use your reset token to update your client password.",
+    description: "Set a new password using the link from your reset email.",
   },
 }
 
 export default function ClientLogin() {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const erpLoginUrl = `${window.location.origin}/login`
   const { setAuth, setUser, setPermissions, setSupplierAndClient } = useAuthStore()
   const [loginForm, setLoginForm] = useState({ email: "", password: "", tenant_id: "" })
   const [forgotForm, setForgotForm] = useState({ email: "", tenant_id: "" })
-  const [resetForm, setResetForm] = useState({ token: searchParams.get("token") ?? "", new_password: "" })
+  const [resetForm, setResetForm] = useState({ token: "", new_password: "" })
+  const [hasEmailLink, setHasEmailLink] = useState(false)
+
+  useEffect(() => {
+    if (searchParams.get("mode") !== "reset") return
+    const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? searchParams.get("token")
+    if (!token) return
+    setResetForm((current) => ({ ...current, token }))
+    setHasEmailLink(true)
+    navigate("/client/login?mode=reset", { replace: true })
+  }, [location.hash, navigate, searchParams])
   const [message, setMessage] = useState<string | null>(null)
   const [showLoginPassword, setShowLoginPassword] = useState(false)
   const [showResetPassword, setShowResetPassword] = useState(false)
@@ -107,7 +120,7 @@ export default function ClientLogin() {
       }
       navigate("/client", { replace: true })
     },
-    onError: (error: any) => {
+    onError: (error) => {
       const message = getErrorMessage(error, "Unable to sign in.")
       setMessage(
         `${message}. This page accepts client users only. Supplier and admin users must sign in at ${erpLoginUrl}.`
@@ -118,18 +131,10 @@ export default function ClientLogin() {
   const forgotMutation = useMutation({
     mutationFn: clientService.forgotPassword,
     onSuccess: (data) => {
-      const token = data.reset_token?.trim()
-      if (token) {
-        setMessage("Development reset token generated and filled below.")
-        setResetForm((current) => ({ ...current, token }))
-        setSearchParams({ mode: "reset", token })
-        return
-      }
-
-      setMessage(`${data.message} Supplier and internal users should use the main ERP login page.`)
+      setMessage(data.message)
       setSearchParams({ mode: "forgot" })
     },
-    onError: (error: any) => setMessage(getErrorMessage(error, "Unable to start password reset.")),
+    onError: (error) => setMessage(getErrorMessage(error, "Unable to start password reset.")),
   })
 
   const resetMutation = useMutation({
@@ -138,19 +143,15 @@ export default function ClientLogin() {
       setMessage(data.message)
       setSearchParams({ mode: "login" })
       setResetForm({ token: "", new_password: "" })
+      setHasEmailLink(false)
     },
-    onError: (error: any) => setMessage(getErrorMessage(error, "Unable to reset password.")),
+    onError: (error) => setMessage(getErrorMessage(error, "Unable to reset password.")),
   })
 
   const setMode = (nextMode: Mode) => {
     setMessage(null)
     if (nextMode === "login") {
       setSearchParams({})
-      return
-    }
-
-    if (nextMode === "reset" && resetForm.token.trim()) {
-      setSearchParams({ mode: nextMode, token: resetForm.token.trim() })
       return
     }
 
@@ -348,7 +349,7 @@ export default function ClientLogin() {
                   </div>
                 </div>
                 <Button type="submit" className="h-12 w-full rounded-2xl text-base font-semibold shadow-lg shadow-blue-600/20 transition-all hover:-translate-y-0.5" disabled={forgotMutation.isPending}>
-                  {forgotMutation.isPending ? "Generating..." : "Send Reset Instructions"}
+                  {forgotMutation.isPending ? "Sending..." : "Send Reset Instructions"}
                   {!forgotMutation.isPending && <ArrowRight className="h-4 w-4" />}
                 </Button>
               </form>
@@ -380,7 +381,7 @@ export default function ClientLogin() {
                   resetMutation.mutate({ token, new_password: newPassword })
                 }}
               >
-                <div className="space-y-2">
+                {!hasEmailLink && <div className="space-y-2">
                   <Label htmlFor="reset-token">Reset Token</Label>
                   <div className="relative">
                     <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -395,7 +396,8 @@ export default function ClientLogin() {
                     <BadgeCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
                     Use the reset token, not the email address. Suppliers use /login, not the client portal.
                   </p>
-                </div>
+                </div>}
+
                 <div className="space-y-2">
                   <Label htmlFor="reset-password">New Password</Label>
                   <div className="relative">

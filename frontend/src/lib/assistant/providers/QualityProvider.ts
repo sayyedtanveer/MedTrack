@@ -10,9 +10,9 @@ export class QualityProvider implements IAssistantProvider<any> {
     if (!batch) return null;
 
     let priority: AssistantPriority = 'medium';
-    let action = AssistantAction.VIEW_INSPECTIONS;
+    const action = AssistantAction.VIEW_INSPECTIONS;
     let message = 'Batch is awaiting quality inspection.';
-    let dueDateStr: string | null = batch.due_date || null;
+    const dueDateStr: string | null = batch.due_date || null;
     const warnings: string[] = [];
 
     // Calculate Rework/Scrap percentage

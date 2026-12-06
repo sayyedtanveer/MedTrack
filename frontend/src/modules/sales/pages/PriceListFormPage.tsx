@@ -19,7 +19,8 @@ export default function PriceListFormPage() {
   const navigate = useNavigate();
   const isEditMode = Boolean(id);
 
-  const [loading, setLoading] = useState(isEditMode);
+  const [loadedId, setLoadedId] = useState<string>();
+  const loading = id !== undefined && loadedId !== id;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,29 +32,27 @@ export default function PriceListFormPage() {
   });
 
   useEffect(() => {
-    if (isEditMode && id) {
-      loadPriceList();
-    }
-  }, [id, isEditMode]);
+    if (!id) return;
 
-  const loadPriceList = async () => {
-    try {
-      if (!id) return;
+    let cancelled = false;
+    priceListsApi.get(id).then((data) => {
+      if (cancelled) return;
       setError(null);
-      setLoading(true);
-      const data = await priceListsApi.get(id);
       setFormData({
         name: data.name,
         valid_from: new Date(data.valid_from).toISOString().split('T')[0],
         valid_to: data.valid_to ? new Date(data.valid_to).toISOString().split('T')[0] : '',
         is_default: data.is_default,
       });
-    } catch (err) {
+      setLoadedId(id);
+    }).catch((err: unknown) => {
+      if (cancelled) return;
       setError(err instanceof Error ? err.message : 'Failed to load price list');
-    } finally {
-      setLoading(false);
-    }
-  };
+      setLoadedId(id);
+    });
+
+    return () => { cancelled = true; };
+  }, [id]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>

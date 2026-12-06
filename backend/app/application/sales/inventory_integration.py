@@ -15,7 +15,7 @@ from backend.app.application.manufacturing.services.inventory_service import (
 from backend.app.infrastructure.persistence.models.inventory_reservation_model import (
     InventoryReservationModel,
 )
-from backend.app.infrastructure.persistence.models.sales_models import SalesOrderLineModel
+from backend.app.infrastructure.persistence.models.sales_models import SalesOrderLineModel, SalesOrderModel
 
 from backend.app.infrastructure.persistence.models.item_variant_model import ItemVariantModel
 from backend.app.infrastructure.persistence.models.material_model import MaterialModel
@@ -158,10 +158,12 @@ class SalesInventoryIntegrationService:
         if reservation is None and reference_type == "sales_order_line":
             # If not found, try to find the reservation made against the parent sales order
             line_result = await session.execute(
-                select(SalesOrderLineModel).where(
+                select(SalesOrderLineModel)
+                .join(SalesOrderModel, SalesOrderModel.id == SalesOrderLineModel.sales_order_id)
+                .where(
                     SalesOrderLineModel.id == reference_id,
-                    SalesOrderLineModel.tenant_id == tenant_id,
-                    SalesOrderLineModel.is_deleted.is_(False)
+                    SalesOrderModel.tenant_id == tenant_id,
+                    SalesOrderModel.is_deleted.is_(False),
                 )
             )
             line = line_result.scalar_one_or_none()
@@ -210,10 +212,12 @@ class SalesInventoryIntegrationService:
         if reservation is None and reference_type == "sales_order_line":
             # If not found, try to find the reservation made against the parent sales order
             line_result = await session.execute(
-                select(SalesOrderLineModel).where(
+                select(SalesOrderLineModel)
+                .join(SalesOrderModel, SalesOrderModel.id == SalesOrderLineModel.sales_order_id)
+                .where(
                     SalesOrderLineModel.id == reference_id,
-                    SalesOrderLineModel.tenant_id == tenant_id,
-                    SalesOrderLineModel.is_deleted.is_(False)
+                    SalesOrderModel.tenant_id == tenant_id,
+                    SalesOrderModel.is_deleted.is_(False),
                 )
             )
             line = line_result.scalar_one_or_none()
@@ -231,10 +235,12 @@ class SalesInventoryIntegrationService:
             logger.warning(f"No reservation found for {reference_type} {reference_id}. Falling back to direct stock removal.")
             
             line_result = await session.execute(
-                select(SalesOrderLineModel).where(
+                select(SalesOrderLineModel)
+                .join(SalesOrderModel, SalesOrderModel.id == SalesOrderLineModel.sales_order_id)
+                .where(
                     SalesOrderLineModel.id == reference_id,
-                    SalesOrderLineModel.tenant_id == tenant_id,
-                    SalesOrderLineModel.is_deleted.is_(False)
+                    SalesOrderModel.tenant_id == tenant_id,
+                    SalesOrderModel.is_deleted.is_(False),
                 )
             )
             line = line_result.scalar_one_or_none()

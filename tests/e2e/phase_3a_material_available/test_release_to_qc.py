@@ -84,6 +84,7 @@ async def _create_raw_material(
             "material_type": "raw",
             "base_unit_id": unit_id,
             "opening_stock": opening_stock,
+            "location_id": str(uuid.uuid5(uuid.UUID(headers["X-Tenant-ID"]), "e2e-warehouse")),
         },
         headers=headers,
         follow_redirects=True,
@@ -165,14 +166,15 @@ async def _create_product_with_bom(
 
     # BOM with 1 raw material line
     bom_resp = await async_client.post(
-        f"{PRODUCTS_URL}/{template_id}/boms",
+        f"{PRODUCTS_URL}/{variant_id}/boms",
         json={
             "version": "v1.0",
             "valid_from": datetime.now(timezone.utc).isoformat(),
-            "template_id": template_id,
+            "variant_id": variant_id,
             "lines": [
                 {
                     "material_id": raw_material_id,
+                    "unit_id": raw_unit_id,
                     "quantity": bom_qty,
                 }
             ],
@@ -397,7 +399,7 @@ async def test_release_work_order_transitions_to_material_reserved(
     notification = await e2e_db_session.scalar(
         select(NotificationModel).where(
             NotificationModel.tenant_id == test_tenant.id,
-            NotificationModel.entity_id == uuid.UUID(wo_id),
+            NotificationModel.reference_id == uuid.UUID(wo_id),
         )
     )
     assert notification is not None, (
@@ -495,7 +497,7 @@ async def test_full_issue_transitions_to_material_issued(
         select(InventoryTransactionModel).where(
             InventoryTransactionModel.tenant_id == test_tenant.id,
             InventoryTransactionModel.reference_id == uuid.UUID(wo_id),
-            InventoryTransactionModel.transaction_type.in_(["issue", "ISSUE"]),
+            InventoryTransactionModel.transaction_type.in_(["MATERIAL_ISSUE"]),
         )
     )
     count_before = len(list(tx_before))
@@ -534,7 +536,7 @@ async def test_full_issue_transitions_to_material_issued(
         select(InventoryTransactionModel).where(
             InventoryTransactionModel.tenant_id == test_tenant.id,
             InventoryTransactionModel.reference_id == uuid.UUID(wo_id),
-            InventoryTransactionModel.transaction_type.in_(["issue", "ISSUE"]),
+            InventoryTransactionModel.transaction_type.in_(["MATERIAL_ISSUE"]),
         )
     )
     count_after = len(list(tx_after))
@@ -869,7 +871,7 @@ async def test_complete_work_order_transitions_to_qc_pending(
     notification = await e2e_db_session.scalar(
         select(NotificationModel).where(
             NotificationModel.tenant_id == test_tenant.id,
-            NotificationModel.entity_id == uuid.UUID(wo_id),
+            NotificationModel.reference_id == uuid.UUID(wo_id),
         )
     )
     assert notification is not None, (

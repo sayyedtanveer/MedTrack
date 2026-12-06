@@ -135,7 +135,7 @@ class TestGetActiveBOMDuplicateDetection:
         from backend.app.infrastructure.persistence.models.bom_model import BOMModel
         from datetime import datetime, timezone
 
-        bom_model = MagicMock(spec=BOMModel)
+        bom_model = BOMModel(operations_count=0)
         bom_model.id = uuid.uuid4()
         bom_model.tenant_id = TENANT_ID
         bom_model.template_id = None

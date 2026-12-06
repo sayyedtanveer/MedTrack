@@ -4,8 +4,8 @@
  * Phase 2 Frontend Integration
  */
 
-import React, { useState, useEffect } from "react";
-import { MaterialCostHistory } from "../types/pricing";
+import React, { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { materialCostHistoryApi } from "../services/pricingApi";
 
 interface MaterialCostHistoryPanelProps {
@@ -17,48 +17,17 @@ export const MaterialCostHistoryPanel: React.FC<MaterialCostHistoryPanelProps> =
   materialId,
   materialName = "Material",
 }) => {
-  const [history, setHistory] = useState<MaterialCostHistory[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [totalPages, setTotalPages] = useState<number>(1);
+  const [currentPage, setCurrentPage] = useState(1);
   const [filterChangeType, setFilterChangeType] = useState<string | null>(null);
-
   const pageSize = 20;
-
-  useEffect(() => {
-    fetchHistory();
-  }, [materialId, currentPage, filterChangeType]);
-
-  const fetchHistory = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (filterChangeType) {
-        const result = await materialCostHistoryApi.getHistoryByChangeType(
-          materialId,
-          filterChangeType,
-          currentPage
-        );
-        setHistory(result.history);
-        setTotalPages(Math.ceil(result.total / pageSize));
-      } else {
-        const result = await materialCostHistoryApi.getHistory(
-          materialId,
-          currentPage,
-          pageSize
-        );
-        setHistory(result.history);
-        setTotalPages(Math.ceil(result.total / pageSize));
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to fetch cost history";
-      setError(message);
-      console.error("Error fetching cost history:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, isFetching: loading, error } = useQuery({
+    queryKey: ["material-cost-history", materialId, currentPage, filterChangeType],
+    queryFn: () => filterChangeType
+      ? materialCostHistoryApi.getHistoryByChangeType(materialId, filterChangeType, currentPage)
+      : materialCostHistoryApi.getHistory(materialId, currentPage, pageSize),
+  });
+  const history = data?.history ?? [];
+  const totalPages = Math.ceil((data?.total ?? 0) / pageSize);
 
   const getChangeTypeBadge = (changeType: string) => {
     const typeMap: Record<string, { label: string; color: string }> = {
@@ -109,7 +78,7 @@ export const MaterialCostHistoryPanel: React.FC<MaterialCostHistoryPanelProps> =
       {/* Error Alert */}
       {error && (
         <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded text-red-800">
-          Error: {error}
+          Error: {error.message}
         </div>
       )}
 

@@ -97,7 +97,7 @@ export const useOfflineSync = (options: SyncOptions = {}) => {
     async (item: SyncQueueItem): Promise<boolean> => {
       try {
         // Construct API endpoint based on action
-        const endpoint = getEndpointForAction(item.action, item.resource)
+        const endpoint = getEndpointForAction(item.action)
         
         const response = await fetch(endpoint, {
           method: 'POST',
@@ -119,7 +119,7 @@ export const useOfflineSync = (options: SyncOptions = {}) => {
         }
         await idb.update('syncQueue', synced as any)
         return true
-      } catch (err) {
+      } catch {
         // Increment retry count
         const updated: SyncQueueItem = {
           ...item,
@@ -281,7 +281,7 @@ export const useOfflineSync = (options: SyncOptions = {}) => {
 /**
  * Map action names to API endpoints
  */
-function getEndpointForAction(action: string, _resource: string): string {
+function getEndpointForAction(action: string): string {
   switch (action) {
     case 'issue_material':
       return `/api/v1/work-orders/${'resourceId'}/materials/issue`

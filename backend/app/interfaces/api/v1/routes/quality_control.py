@@ -9,6 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.interfaces.api.v1.dependencies.auth import get_current_tenant_id, get_current_user_id
+from backend.app.interfaces.api.v1.dependencies.permissions import require_permission
+from backend.app.domain.manufacturing.entities.work_order import InvalidStatusTransitionError
 
 
 async def _get_db_session(request: Request):
@@ -83,7 +85,7 @@ async def get_rework_queue(
 
 # ── QC Actions ─────────────────────────────────────────────────────────────────
 
-@router.post("/approve", response_model=InspectionResponse)
+@router.post("/approve", dependencies=[Depends(require_permission("quality:write"))], response_model=InspectionResponse)
 async def approve_inspection(
     body: ApproveInspectionRequest,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
@@ -105,13 +107,16 @@ async def approve_inspection(
     )
     
     handler = QCHandler(session)
-    inspection = await handler.approve_inspection(command)
+    try:
+        inspection = await handler.approve_inspection(command)
+    except InvalidStatusTransitionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     
     await session.commit()
     return InspectionResponse(**inspection.to_dict())
 
 
-@router.post("/reject", response_model=InspectionResponse)
+@router.post("/reject", dependencies=[Depends(require_permission("quality:write"))], response_model=InspectionResponse)
 async def reject_inspection(
     body: RejectInspectionRequest,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
@@ -136,13 +141,16 @@ async def reject_inspection(
     )
     
     handler = QCHandler(session)
-    inspection = await handler.reject_inspection(command)
+    try:
+        inspection = await handler.reject_inspection(command)
+    except InvalidStatusTransitionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     
     await session.commit()
     return InspectionResponse(**inspection.to_dict())
 
 
-@router.post("/send-to-rework")
+@router.post("/send-to-rework", dependencies=[Depends(require_permission("quality:write"))])
 async def send_to_rework(
     body: SendToReworkRequest,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
@@ -163,13 +171,16 @@ async def send_to_rework(
     )
     
     handler = QCHandler(session)
-    await handler.send_to_rework(command)
+    try:
+        await handler.send_to_rework(command)
+    except InvalidStatusTransitionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     
     await session.commit()
     return {"status": "success", "message": "Sent to rework"}
 
 
-@router.post("/scrap")
+@router.post("/scrap", dependencies=[Depends(require_permission("quality:write"))])
 async def scrap_batch(
     body: ScrapBatchRequest,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
@@ -190,7 +201,10 @@ async def scrap_batch(
     )
     
     handler = QCHandler(session)
-    await handler.scrap_batch(command)
+    try:
+        await handler.scrap_batch(command)
+    except (InvalidStatusTransitionError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     
     await session.commit()
     return {"status": "success", "message": "Batch scrapped"}

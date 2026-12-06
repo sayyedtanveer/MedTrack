@@ -198,6 +198,98 @@ class SalesOrderLineResponse(BaseModel):
         from_attributes = True
 
 
+# ==================== SALES ORDER RESOURCES (DOCS & DESIGN + DIES) ====================
+
+class SalesOrderDocumentResponse(BaseModel):
+    """Linked document/design revision on a sales order."""
+    id: UUID
+    revision_id: UUID
+    title: str
+    document_number: str
+    category: str
+    revision_code: str
+    file_name: str
+    content_type: str
+    status: str
+    reference: str = ""
+    show_on_wo: bool = True
+    is_print_package_included: bool = False
+    download_url: str
+    created_at: datetime
+
+
+class SalesOrderDieSpecification(BaseModel):
+    """Immutable die specification snapshot captured for a sales order."""
+    code: str
+    description: str
+    id1: Optional[str] = None
+    id2: Optional[str] = None
+    length: Optional[str] = None
+    raw_model: str = ""
+    price: str = "0"
+    glass_size: str = ""
+
+
+class SalesOrderDieResponse(BaseModel):
+    """Linked die on a sales order."""
+    id: UUID
+    die_id: UUID
+    specification: SalesOrderDieSpecification
+    has_image: bool = False
+    image_type: Optional[str] = None
+    created_at: datetime
+
+
+class SalesOrderResourcesUpdateRequest(BaseModel):
+    """Update Docs & Design and Dies linked to a draft sales order."""
+    document_permission_confirmed: bool = False
+    document_revision_ids: List[UUID] = Field(default_factory=list, max_length=50)
+    die_ids: List[UUID] = Field(default_factory=list, max_length=50)
+
+
+class SalesResourceDocumentItem(BaseModel):
+    """Searchable approved Docs & Design revision for sales order selection."""
+    id: str
+    title: str
+    document_number: str
+    category: str
+    revision: str
+    file_name: str
+    content_type: str
+    status: str
+    reference: str = ""
+    source: str = "Design Library"
+    created_at: datetime
+    download_url: str
+
+
+class SalesResourceDocumentPage(BaseModel):
+    items: List[SalesResourceDocumentItem]
+    total: int
+
+
+class SalesResourceDieItem(BaseModel):
+    """Searchable Die Master item for sales order selection."""
+    id: str
+    code: str
+    description: str
+    id1: Optional[str] = None
+    id2: Optional[str] = None
+    length: Optional[str] = None
+    raw_model: str = ""
+    price: str = "0"
+    glass_size: str = ""
+    is_active: bool = True
+    has_image: bool = False
+    image_type: Optional[str] = None
+    created_at: datetime
+
+
+class SalesResourceDiePage(BaseModel):
+    items: List[SalesResourceDieItem]
+    total: int
+
+
 # ==================== SALES ORDER SCHEMAS ====================
 
 class SalesOrderCreateRequest(BaseModel):
@@ -207,6 +299,9 @@ class SalesOrderCreateRequest(BaseModel):
     delivery_date: date
     priority: str = Field("NORMAL", pattern="^(LOW|NORMAL|HIGH|URGENT)$", description="Order priority (inherited by auto-created work orders)")
     notes: Optional[str] = None
+    document_permission_confirmed: bool = False
+    document_revision_ids: List[UUID] = Field(default_factory=list, max_length=50)
+    die_ids: List[UUID] = Field(default_factory=list, max_length=50)
 
     @validator("delivery_date")
     def delivery_after_order(cls, v, values):
@@ -242,6 +337,8 @@ class SalesOrderResponse(BaseModel):
     item_count: int = 0
     item_summary: Optional[str] = None
     lines: List[SalesOrderLineResponse] = []
+    documents: List[SalesOrderDocumentResponse] = []
+    dies: List[SalesOrderDieResponse] = []
     created_at: datetime
     updated_at: datetime
 

@@ -120,7 +120,6 @@ async def test_quotation_handler_submit(test_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    user_id = uuid.uuid4()
 
     quotation_model = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -132,7 +131,7 @@ async def test_quotation_handler_submit(test_session: AsyncSession):
         unit_price=Decimal("50.00"),
         valid_until=date.today() + timedelta(days=30),
         status="draft",
-        created_by=user_id,
+        quotation_number=f"QT-{uuid.uuid4().hex[:12]}",
     )
     test_session.add(quotation_model)
     await test_session.flush()
@@ -154,7 +153,6 @@ async def test_quotation_handler_submit_wrong_status_fails(test_session: AsyncSe
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    user_id = uuid.uuid4()
 
     quotation_model = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -166,7 +164,7 @@ async def test_quotation_handler_submit_wrong_status_fails(test_session: AsyncSe
         unit_price=Decimal("50.00"),
         valid_until=date.today() + timedelta(days=30),
         status="submitted",  # Already submitted
-        created_by=user_id,
+        quotation_number=f"QT-{uuid.uuid4().hex[:12]}",
     )
     test_session.add(quotation_model)
     await test_session.flush()
@@ -184,7 +182,6 @@ async def test_quotation_handler_approve(test_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    user_id = uuid.uuid4()
 
     quotation_model = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -196,7 +193,7 @@ async def test_quotation_handler_approve(test_session: AsyncSession):
         unit_price=Decimal("50.00"),
         valid_until=date.today() + timedelta(days=30),
         status="submitted",
-        created_by=user_id,
+        quotation_number=f"QT-{uuid.uuid4().hex[:12]}",
     )
     test_session.add(quotation_model)
     await test_session.flush()
@@ -218,7 +215,6 @@ async def test_quotation_handler_reject(test_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    user_id = uuid.uuid4()
 
     quotation_model = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -230,7 +226,7 @@ async def test_quotation_handler_reject(test_session: AsyncSession):
         unit_price=Decimal("50.00"),
         valid_until=date.today() + timedelta(days=30),
         status="submitted",
-        created_by=user_id,
+        quotation_number=f"QT-{uuid.uuid4().hex[:12]}",
     )
     test_session.add(quotation_model)
     await test_session.flush()
@@ -253,7 +249,6 @@ async def test_quotation_handler_tenant_validation(test_session: AsyncSession):
     tenant_id_2 = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    user_id = uuid.uuid4()
 
     quotation_model = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -265,7 +260,7 @@ async def test_quotation_handler_tenant_validation(test_session: AsyncSession):
         unit_price=Decimal("50.00"),
         valid_until=date.today() + timedelta(days=30),
         status="draft",
-        created_by=user_id,
+        quotation_number=f"QT-{uuid.uuid4().hex[:12]}",
     )
     test_session.add(quotation_model)
     await test_session.flush()
@@ -283,7 +278,6 @@ async def test_quotation_cannot_approve_if_draft(test_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    user_id = uuid.uuid4()
 
     quotation_model = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -295,7 +289,7 @@ async def test_quotation_cannot_approve_if_draft(test_session: AsyncSession):
         unit_price=Decimal("50.00"),
         valid_until=date.today() + timedelta(days=30),
         status="draft",
-        created_by=user_id,
+        quotation_number=f"QT-{uuid.uuid4().hex[:12]}",
     )
     test_session.add(quotation_model)
     await test_session.flush()

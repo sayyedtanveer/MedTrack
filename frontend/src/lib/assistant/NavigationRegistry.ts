@@ -29,6 +29,8 @@ export class NavigationRegistry {
       // Procurement Routes
       case 'procurement.purchaseorders':
         return '/procurement/purchase-orders';
+      case 'procurement.purchaseorderdetail':
+        return dest.id ? `/procurement/purchase-orders/${dest.id}` : '/procurement/purchase-orders';
       case 'procurement.grn_new':
         return dest.id ? `/procurement/grn?poId=${dest.id}` : '/procurement/grn';
         

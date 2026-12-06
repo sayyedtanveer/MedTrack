@@ -44,7 +44,7 @@ export function useAuth() {
         const isPlatformAdmin = (userRole === "ADMIN" || userRole === "TENANT_ADMIN") && meResult.tenant.is_system_tenant;
         const home = isPlatformAdmin ? "/platform" : getPostLoginPath(meResult.user.role)
         navigate(home, { replace: true })
-      } catch (err) {
+      } catch {
         clearAuthStore()
         showError({
           title: "Session error",
@@ -74,7 +74,7 @@ export function useAuth() {
           
           toast.success("Tenant created successfully! Welcome.")
           navigate("/", { replace: true })
-        } catch (err) {
+        } catch {
           clearAuthStore()
           navigate("/login")
         }

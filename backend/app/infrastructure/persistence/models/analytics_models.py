@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Optional, Dict, Any
 
-from sqlalchemy import Column, String, Text, Boolean, DateTime, Integer, Numeric, ForeignKey, Table
+from sqlalchemy import Column, String, Text, Boolean, DateTime, Integer, Numeric, ForeignKey, Table, JSON
 from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 from sqlalchemy.orm import relationship
 
@@ -71,7 +71,7 @@ class ReportSchedule(Base):
     day_of_week: Optional[str] = Column(String(20), nullable=True)  # 'monday', 'tuesday', etc. (for weekly)
     day_of_month: Optional[int] = Column(Integer, nullable=True)  # 1-28 (for monthly)
     
-    recipients: list = Column(ARRAY(String), default=[])  # Email addresses
+    recipients: list = Column(ARRAY(String).with_variant(JSON(), "sqlite"), default=list)  # Email addresses
     is_active: bool = Column(Boolean, default=True)
     
     created_at: datetime = Column(DateTime, default=datetime.utcnow, nullable=False)

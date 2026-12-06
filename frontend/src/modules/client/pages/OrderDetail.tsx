@@ -1,6 +1,8 @@
+import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -15,6 +17,7 @@ export default function OrderDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [confirmCancellation, setConfirmCancellation] = useState(false)
 
   const orderQuery = useQuery({
     queryKey: ["client-order", id],
@@ -31,6 +34,7 @@ export default function OrderDetail() {
   const cancelMutation = useMutation({
     mutationFn: () => clientService.requestCancellation(id!),
     onSuccess: () => {
+      setConfirmCancellation(false)
       toast({
         title: "Cancellation request submitted",
         description: "Your order status will update after the MedTrack team reviews the request.",
@@ -51,7 +55,7 @@ export default function OrderDetail() {
   const order = orderQuery.data
   const tracking = trackingQuery.data
   const backorderLines = order?.lines.filter((line) => line.availability.backorder_warning) ?? []
-  const canCancel = Boolean(order && !["DELIVERED", "CANCELLED"].includes(order.status))
+  const canCancel = order?.can_request_cancellation && !cancelMutation.isSuccess
 
   if (!id) {
     return (
@@ -102,7 +106,7 @@ export default function OrderDetail() {
                 variant="outline"
                 className="w-full rounded-full sm:w-auto"
                 disabled={cancelMutation.isPending}
-                onClick={() => cancelMutation.mutate()}
+                onClick={() => setConfirmCancellation(true)}
               >
                 {cancelMutation.isPending ? "Requesting..." : "Request Cancellation"}
               </Button>
@@ -113,6 +117,21 @@ export default function OrderDetail() {
           </div>
         </div>
       </section>
+
+      <Dialog open={confirmCancellation} onOpenChange={setConfirmCancellation}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Request cancellation for {order.order_number}?</DialogTitle>
+            <DialogDescription>MedTrack staff will review your request before the order status changes.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={cancelMutation.isPending} onClick={() => setConfirmCancellation(false)}>Keep Order</Button>
+            <Button disabled={!canCancel || cancelMutation.isPending} onClick={() => cancelMutation.mutate()}>
+              {cancelMutation.isPending ? "Submitting…" : "Submit Cancellation Request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {backorderLines.length > 0 && (
         <Alert>

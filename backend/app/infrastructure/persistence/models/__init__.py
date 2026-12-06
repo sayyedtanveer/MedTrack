@@ -62,3 +62,6 @@ from backend.app.infrastructure.persistence.models.quality_model import Supplier
 from backend.app.infrastructure.persistence.models.supplier_model import SupplierModel
 from backend.app.infrastructure.persistence.models.tenant_model import TenantModel
 from backend.app.infrastructure.persistence.models.user_model import UserModel
+
+import backend.app.infrastructure.persistence.models.client_history_file_model
+from backend.app.infrastructure.persistence.models.die_model import DieModel, WorkOrderDieModel

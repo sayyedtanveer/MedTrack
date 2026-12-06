@@ -26,7 +26,7 @@ const CONTRACT_FILE_PATH = (() => {
     const idx = pathname.indexOf(marker)
     if (idx !== -1) return pathname.slice(idx + 1)
     return pathname
-  } catch (e) {
+  } catch {
     return "frontend/src/services/supplierPortalService.ts"
   }
 })()

@@ -31,13 +31,13 @@ async def test_lookup_finds_approved_quotation(db_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    
+
     # Create supplier and material
     supplier = SupplierModel(
         id=supplier_id,
         tenant_id=tenant_id,
         name="Supplier A",
-        supplier_code="SUPP-A",
+        code="SUPP-A",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -54,7 +54,7 @@ async def test_lookup_finds_approved_quotation(db_session: AsyncSession):
     db_session.add(supplier)
     db_session.add(material)
     await db_session.flush()
-    
+
     # Create approved quotation
     quotation = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -67,15 +67,15 @@ async def test_lookup_finds_approved_quotation(db_session: AsyncSession):
         valid_until=date.today() + timedelta(days=30),
         status="APPROVED",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
     )
     db_session.add(quotation)
     await db_session.commit()
-    
+
     # Test
     service = SupplierQuotationLookupService(db_session)
     result = await service.lookup_by_supplier_and_material(tenant_id, supplier_id, material_id)
-    
+
     # Verify
     assert result.found is True
     assert result.quotation_id == quotation.id
@@ -92,13 +92,13 @@ async def test_lookup_finds_awarded_quotation(db_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    
+
     # Create supplier and material
     supplier = SupplierModel(
         id=supplier_id,
         tenant_id=tenant_id,
         name="Supplier B",
-        supplier_code="SUPP-B",
+        code="SUPP-B",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -115,7 +115,7 @@ async def test_lookup_finds_awarded_quotation(db_session: AsyncSession):
     db_session.add(supplier)
     db_session.add(material)
     await db_session.flush()
-    
+
     # Create awarded quotation
     quotation = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -128,14 +128,14 @@ async def test_lookup_finds_awarded_quotation(db_session: AsyncSession):
         valid_until=date.today() + timedelta(days=30),
         status="AWARDED",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
     )
     db_session.add(quotation)
     await db_session.commit()
-    
+
     service = SupplierQuotationLookupService(db_session)
     result = await service.lookup_by_supplier_and_material(tenant_id, supplier_id, material_id)
-    
+
     assert result.found is True
     assert result.status == "AWARDED"
     assert result.source == "approved_quotation"
@@ -147,13 +147,13 @@ async def test_lookup_returns_most_recent_quotation(db_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    
+
     # Create supplier and material
     supplier = SupplierModel(
         id=supplier_id,
         tenant_id=tenant_id,
         name="Supplier C",
-        supplier_code="SUPP-C",
+        code="SUPP-C",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -170,7 +170,7 @@ async def test_lookup_returns_most_recent_quotation(db_session: AsyncSession):
     db_session.add(supplier)
     db_session.add(material)
     await db_session.flush()
-    
+
     # Create two approved quotations
     old_quotation = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -183,7 +183,7 @@ async def test_lookup_returns_most_recent_quotation(db_session: AsyncSession):
         valid_until=date.today() + timedelta(days=30),
         status="APPROVED",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
         created_at=datetime.now(timezone.utc) - timedelta(days=10),
     )
     new_quotation = SupplierQuotationModel(
@@ -197,15 +197,15 @@ async def test_lookup_returns_most_recent_quotation(db_session: AsyncSession):
         valid_until=date.today() + timedelta(days=30),
         status="APPROVED",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
         created_at=datetime.now(timezone.utc),
     )
     db_session.add_all([old_quotation, new_quotation])
     await db_session.commit()
-    
+
     service = SupplierQuotationLookupService(db_session)
     result = await service.lookup_by_supplier_and_material(tenant_id, supplier_id, material_id)
-    
+
     assert result.found is True
     assert result.quotation_number == "QT-NEW"
     assert result.unit_price == Decimal("50.00")
@@ -217,13 +217,13 @@ async def test_lookup_rejects_draft_quotations(db_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    
+
     # Create supplier and material
     supplier = SupplierModel(
         id=supplier_id,
         tenant_id=tenant_id,
         name="Supplier D",
-        supplier_code="SUPP-D",
+        code="SUPP-D",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -240,7 +240,7 @@ async def test_lookup_rejects_draft_quotations(db_session: AsyncSession):
     db_session.add(supplier)
     db_session.add(material)
     await db_session.flush()
-    
+
     # Create draft quotation (should be ignored)
     quotation = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -253,14 +253,14 @@ async def test_lookup_rejects_draft_quotations(db_session: AsyncSession):
         valid_until=date.today() + timedelta(days=30),
         status="DRAFT",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
     )
     db_session.add(quotation)
     await db_session.commit()
-    
+
     service = SupplierQuotationLookupService(db_session)
     result = await service.lookup_by_supplier_and_material(tenant_id, supplier_id, material_id)
-    
+
     assert result.found is False
 
 
@@ -270,13 +270,13 @@ async def test_lookup_handles_expired_quotations(db_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    
+
     # Create supplier and material
     supplier = SupplierModel(
         id=supplier_id,
         tenant_id=tenant_id,
         name="Supplier E",
-        supplier_code="SUPP-E",
+        code="SUPP-E",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -293,7 +293,7 @@ async def test_lookup_handles_expired_quotations(db_session: AsyncSession):
     db_session.add(supplier)
     db_session.add(material)
     await db_session.flush()
-    
+
     # Create expired quotation
     quotation = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -306,14 +306,14 @@ async def test_lookup_handles_expired_quotations(db_session: AsyncSession):
         valid_until=date.today() - timedelta(days=1),  # Expired
         status="APPROVED",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
     )
     db_session.add(quotation)
     await db_session.commit()
-    
+
     service = SupplierQuotationLookupService(db_session)
     result = await service.lookup_by_supplier_and_material(tenant_id, supplier_id, material_id)
-    
+
     # Expired quotation returns found=False but with metadata
     assert result.found is False
     assert result.source == "approved_quotation_expired"
@@ -327,7 +327,7 @@ async def test_lookup_returns_not_found_for_nonexistent_quotation(db_session: As
     result = await service.lookup_by_supplier_and_material(
         uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     )
-    
+
     assert result.found is False
     assert result.quotation_id is None
 
@@ -339,13 +339,13 @@ async def test_lookup_enforces_tenant_isolation(db_session: AsyncSession):
     tenant2_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    
+
     # Create supplier and material for tenant 1
     supplier = SupplierModel(
         id=supplier_id,
         tenant_id=tenant1_id,
         name="Supplier F",
-        supplier_code="SUPP-F",
+        code="SUPP-F",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -362,7 +362,7 @@ async def test_lookup_enforces_tenant_isolation(db_session: AsyncSession):
     db_session.add(supplier)
     db_session.add(material)
     await db_session.flush()
-    
+
     # Create quotation for tenant 1
     quotation = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -375,15 +375,15 @@ async def test_lookup_enforces_tenant_isolation(db_session: AsyncSession):
         valid_until=date.today() + timedelta(days=30),
         status="APPROVED",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
     )
     db_session.add(quotation)
     await db_session.commit()
-    
+
     # Try to lookup as tenant 2
     service = SupplierQuotationLookupService(db_session)
     result = await service.lookup_by_supplier_and_material(tenant2_id, supplier_id, material_id)
-    
+
     assert result.found is False
 
 
@@ -393,13 +393,13 @@ async def test_lookup_latest_includes_draft_status(db_session: AsyncSession):
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    
+
     # Create supplier and material
     supplier = SupplierModel(
         id=supplier_id,
         tenant_id=tenant_id,
         name="Supplier G",
-        supplier_code="SUPP-G",
+        code="SUPP-G",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -416,7 +416,7 @@ async def test_lookup_latest_includes_draft_status(db_session: AsyncSession):
     db_session.add(supplier)
     db_session.add(material)
     await db_session.flush()
-    
+
     # Create draft quotation
     quotation = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -429,14 +429,14 @@ async def test_lookup_latest_includes_draft_status(db_session: AsyncSession):
         valid_until=date.today() + timedelta(days=30),
         status="DRAFT",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
     )
     db_session.add(quotation)
     await db_session.commit()
-    
+
     service = SupplierQuotationLookupService(db_session)
     result = await service.lookup_latest_by_supplier_and_material(tenant_id, supplier_id, material_id)
-    
+
     # Latest should find it and indicate it's DRAFT
     assert result.found is True
     assert result.quotation_number == "QT-DRAFT-LATEST"
@@ -450,13 +450,13 @@ async def test_lookup_latest_excludes_expired_by_default(db_session: AsyncSessio
     tenant_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    
+
     # Create supplier and material
     supplier = SupplierModel(
         id=supplier_id,
         tenant_id=tenant_id,
         name="Supplier H",
-        supplier_code="SUPP-H",
+        code="SUPP-H",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -473,7 +473,7 @@ async def test_lookup_latest_excludes_expired_by_default(db_session: AsyncSessio
     db_session.add(supplier)
     db_session.add(material)
     await db_session.flush()
-    
+
     # Create expired quotation
     quotation = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -486,16 +486,16 @@ async def test_lookup_latest_excludes_expired_by_default(db_session: AsyncSessio
         valid_until=date.today() - timedelta(days=1),
         status="APPROVED",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
     )
     db_session.add(quotation)
     await db_session.commit()
-    
+
     service = SupplierQuotationLookupService(db_session)
     result = await service.lookup_latest_by_supplier_and_material(
         tenant_id, supplier_id, material_id, include_expired=False
     )
-    
+
     assert result.found is False
 
 
@@ -506,13 +506,13 @@ async def test_lookup_all_approved_returns_comparison_list(db_session: AsyncSess
     supplier1_id = uuid.uuid4()
     supplier2_id = uuid.uuid4()
     material_id = uuid.uuid4()
-    
+
     # Create suppliers and material
     supplier1 = SupplierModel(
         id=supplier1_id,
         tenant_id=tenant_id,
         name="Supplier I",
-        supplier_code="SUPP-I",
+        code="SUPP-I",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -521,7 +521,7 @@ async def test_lookup_all_approved_returns_comparison_list(db_session: AsyncSess
         id=supplier2_id,
         tenant_id=tenant_id,
         name="Supplier J",
-        supplier_code="SUPP-J",
+        code="SUPP-J",
         is_active=True,
         is_deleted=False,
         created_by=uuid.uuid4(),
@@ -537,7 +537,7 @@ async def test_lookup_all_approved_returns_comparison_list(db_session: AsyncSess
     )
     db_session.add_all([supplier1, supplier2, material])
     await db_session.flush()
-    
+
     # Create quotations from two suppliers
     q1 = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -550,7 +550,7 @@ async def test_lookup_all_approved_returns_comparison_list(db_session: AsyncSess
         valid_until=date.today() + timedelta(days=30),
         status="APPROVED",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
     )
     q2 = SupplierQuotationModel(
         id=uuid.uuid4(),
@@ -563,14 +563,14 @@ async def test_lookup_all_approved_returns_comparison_list(db_session: AsyncSess
         valid_until=date.today() + timedelta(days=30),
         status="APPROVED",
         is_deleted=False,
-        created_by=uuid.uuid4(),
+
     )
     db_session.add_all([q1, q2])
     await db_session.commit()
-    
+
     service = SupplierQuotationLookupService(db_session)
     results = await service.lookup_all_approved_by_material(tenant_id, material_id)
-    
+
     # Should return both, sorted by price
     assert len(results) == 2
     assert results[0].unit_price == Decimal("50.00")  # Cheaper first
@@ -583,7 +583,7 @@ async def test_quotation_lookup_result_to_dict():
     quotation_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     valid_until = date.today() + timedelta(days=30)
-    
+
     result = QuotationLookupResult(
         found=True,
         quotation_id=quotation_id,
@@ -595,9 +595,9 @@ async def test_quotation_lookup_result_to_dict():
         status="APPROVED",
         source="approved_quotation",
     )
-    
+
     result_dict = result.to_dict()
-    
+
     assert result_dict["found"] is True
     assert result_dict["quotation_id"] == str(quotation_id)
     assert result_dict["supplier_id"] == str(supplier_id)

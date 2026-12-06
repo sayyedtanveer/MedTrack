@@ -59,13 +59,13 @@ export const useWebSocketNotifications = ({
   }, [token])
 
   // Connect to WebSocket
-  const connect = useCallback(() => {
+  const connect = useCallback(function connect() {
     if (!isAuthenticated || !token) {
       setError('Not authenticated')
       return
     }
 
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
+    if (wsRef.current?.readyState === WebSocket.OPEN || wsRef.current?.readyState === WebSocket.CONNECTING) {
       return // Already connected
     }
 
@@ -159,6 +159,7 @@ export const useWebSocketNotifications = ({
   // Disconnect from WebSocket
   const disconnect = useCallback(() => {
     if (wsRef.current) {
+      wsRef.current.onclose = null
       wsRef.current.close()
       wsRef.current = null
     }

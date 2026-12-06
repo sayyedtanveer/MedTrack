@@ -117,6 +117,77 @@ export enum PaymentStatus {
 }
 
 /**
+ * Sales Order Linked Docs & Design and Dies
+ */
+export interface SalesOrderDocument {
+  id: string;
+  revision_id: string;
+  title: string;
+  document_number: string;
+  category: string;
+  revision_code: string;
+  file_name: string;
+  content_type: string;
+  status: string;
+  reference: string;
+  show_on_wo: boolean;
+  is_print_package_included: boolean;
+  download_url: string;
+  created_at: string;
+}
+
+export interface SalesOrderDieSpecification {
+  code: string;
+  description: string;
+  id1: string | null;
+  id2: string | null;
+  length: string | null;
+  raw_model: string;
+  price: string;
+  glass_size: string;
+}
+
+export interface SalesOrderDie {
+  id: string;
+  die_id: string;
+  specification: SalesOrderDieSpecification;
+  has_image: boolean;
+  image_type: string | null;
+  created_at: string;
+}
+
+export interface SalesResourceDocument {
+  id: string;
+  title: string;
+  document_number: string;
+  category: string;
+  revision: string;
+  file_name: string;
+  content_type: string;
+  status: string;
+  reference: string;
+  source: string;
+  created_at: string;
+  download_url: string;
+}
+
+export interface SalesResourceDie {
+  id: string;
+  code: string;
+  description: string;
+  id1: string | null;
+  id2: string | null;
+  length: string | null;
+  raw_model: string;
+  price: string;
+  glass_size: string;
+  is_active: boolean;
+  has_image: boolean;
+  image_type: string | null;
+  created_at: string;
+}
+
+/**
  * Sales Order Entity
  */
 export interface SalesOrder {
@@ -146,6 +217,8 @@ export interface SalesOrder {
   item_summary?: string | null;
   is_active: boolean;
   lines: SalesOrderLine[];
+  documents?: SalesOrderDocument[];
+  dies?: SalesOrderDie[];
   created_at: string;
   updated_at: string;
 }
@@ -157,6 +230,15 @@ export interface CreateOrderRequest {
   priority?: OrderPriority; // Added: Optional priority (defaults to NORMAL on backend)
   notes?: string;
   lines?: CreateOrderLineRequest[];
+  document_revision_ids?: string[];
+  die_ids?: string[];
+  document_permission_confirmed?: boolean;
+}
+
+export interface UpdateOrderResourcesRequest {
+  document_revision_ids: string[];
+  die_ids: string[];
+  document_permission_confirmed: boolean;
 }
 
 export interface UpdateOrderRequest {

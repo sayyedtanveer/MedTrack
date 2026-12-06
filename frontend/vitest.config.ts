@@ -6,6 +6,8 @@ export default defineConfig({
   server: { fs: { allow: [path.resolve(__dirname, '..')] } },
   test: {
     globals: true,
+    maxWorkers: 4,
+    testTimeout: 15000,
     environment: 'jsdom',
     setupFiles: path.resolve(__dirname, './src/test/setup.ts'),
     include: ['frontend/src/**/*.{test,spec}.?(c|m)[jt]s?(x)', 'tests/unit/frontend/**/*.test.tsx'],

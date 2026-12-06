@@ -82,7 +82,7 @@ async def _create_supplier_user(async_client, admin_headers, supplier_id):
 
 async def test_auth_me_returns_persisted_user_profile(async_client, db_session, token_headers, test_tenant_id, test_user_id):
     supplier_id = uuid.uuid4()
-    db_session.add(
+    await db_session.merge(
         TenantModel(
             id=test_tenant_id,
             name="Auth Profile Tenant",
@@ -99,7 +99,7 @@ async def test_auth_me_returns_persisted_user_profile(async_client, db_session, 
             name="Auth Supplier",
         )
     )
-    db_session.add(
+    await db_session.merge(
         UserModel(
             id=test_user_id,
             tenant_id=test_tenant_id,
@@ -128,7 +128,12 @@ async def test_auth_me_returns_persisted_user_profile(async_client, db_session, 
 
 async def test_supplier_portal_flow_lists_and_acknowledges_pos(async_client, token_headers):
     admin_headers = _build_admin_headers(token_headers)
-    supplier_id, po_id = await _create_supplier_and_material_and_po(async_client, admin_headers)
+    supplier_id = await async_client.post("/api/v1/suppliers", json={"code": f"SUP-{uuid.uuid4().hex[:8]}", "name": "Portal Supplier"}, headers=admin_headers)
+    assert supplier_id.status_code == 201, supplier_id.text
+    supplier_id = supplier_id.json()["id"]
+    po_resp = await async_client.post("/api/v1/purchase-orders", json={"supplier_id": supplier_id, "lines": []}, headers=admin_headers)
+    assert po_resp.status_code == 201, po_resp.text
+    po_id = po_resp.json()["id"]
     supplier_user_id = await _create_supplier_user(async_client, admin_headers, supplier_id)
 
     supplier_token = jwt_handler.create_access_token(
@@ -216,7 +221,14 @@ async def test_admin_can_regenerate_supplier_user_temporary_password(async_clien
     assert login_resp.json()["role"] == "supplier"
 
 
-async def test_supplier_user_can_reset_password_from_main_login_flow(async_client, token_headers):
+async def test_supplier_user_can_reset_password_from_main_login_flow(
+    async_client, token_headers, test_container, monkeypatch,
+):
+    from unittest.mock import AsyncMock
+    from urllib.parse import parse_qs, urlsplit
+
+    send_email = AsyncMock()
+    monkeypatch.setattr(test_container.email_service, "send_email", send_email)
     admin_headers = _build_admin_headers(token_headers)
     supplier_resp = await async_client.post(
         "/api/v1/suppliers",
@@ -246,8 +258,13 @@ async def test_supplier_user_can_reset_password_from_main_login_flow(async_clien
         json={"email": email},
     )
     assert request_resp.status_code == 200
-    reset_token = request_resp.json()["reset_token"]
-    assert reset_token
+    assert "reset_token" not in request_resp.json()
+    message = next(
+        call.kwargs["body"] for call in send_email.await_args_list
+        if call.kwargs.get("subject") == "Reset your MedTrack password"
+    )
+    reset_url = next(line for line in message.splitlines() if "/login?mode=reset" in line)
+    reset_token = parse_qs(urlsplit(reset_url).fragment)["token"][0]
 
     new_password = "SupplierReset123!"
     reset_resp = await async_client.post(

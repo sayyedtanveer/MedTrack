@@ -26,13 +26,6 @@ export const FinanceDashboard: React.FC = () => {
       analyticsAPI.generateFinanceReport(dateRange.start, dateRange.end),
   });
 
-  // Fetch dashboard summary
-  const { data: _dashboard } = useQuery({
-    queryKey: ['dashboard-summary', dateRange],
-    queryFn: () =>
-      analyticsAPI.getDashboardSummary(dateRange.start, dateRange.end),
-  });
-
   const isLoading = loadingReport;
 
   if (isLoading) {

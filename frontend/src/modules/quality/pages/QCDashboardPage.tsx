@@ -1,5 +1,6 @@
 // QC Dashboard Page
 import { useState } from "react"
+import { Link } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table"
@@ -17,7 +18,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { CheckCircle, XCircle, RefreshCw, ClipboardCheck, AlertTriangle, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import apiClient from "@/services/api-client"
+import { isAxiosError } from "axios"
+import apiClient, { extractErrorMessage } from "@/services/api-client"
+import type { AssistantGuidance } from "@/components/shared/assistant/AssistantTypes"
 import { AssistantEngine } from "@/lib/assistant/AssistantEngine"
 import { MedTrackAssistant } from "@/components/shared/assistant/MedTrackAssistant"
 import { AssistantButton } from "@/components/shared/assistant/AssistantButton"
@@ -41,7 +44,7 @@ async function rejectQC(workOrderId: string, reason: string) {
 async function sendToRework(workOrderId: string, reworkReason: string) {
   const { data } = await apiClient.post("/quality-control/send-to-rework", {
     work_order_id: workOrderId,
-    rework_reason: reworkReason,
+    rework_reason: reworkReason.trim(),
   })
   return data
 }
@@ -71,6 +74,7 @@ type DialogMode = "approve" | "reject" | "rework" | "scrap" | null
 
 export default function QCDashboardPage() {
   const qc = useQueryClient()
+  const [approvedWO, setApprovedWO] = useState<WOQueueItem | null>(null)
   const [activeWO, setActiveWO] = useState<WOQueueItem | null>(null)
   const [dialogMode, setDialogMode] = useState<DialogMode>(null)
   const [remarks, setRemarks] = useState("")
@@ -107,17 +111,24 @@ export default function QCDashboardPage() {
     qc.invalidateQueries({ queryKey: ["qc-inspection-queue"] })
     qc.invalidateQueries({ queryKey: ["qc-rejected-queue"] })
     qc.invalidateQueries({ queryKey: ["qc-rework-queue"] })
+    qc.invalidateQueries({ queryKey: ["work-orders-inbox"] })
+    qc.invalidateQueries({ queryKey: ["qc-rejected-inbox"] })
+    qc.invalidateQueries({ queryKey: ["qc-inspection-inbox"] })
   }
 
   const approveMutation = useMutation({
-    mutationFn: () => approveQC(activeWO!.work_order_id, remarks || undefined),
-    onSuccess: () => {
-      toast.success(`WO ${activeWO?.wo_number} approved — FG receipt triggered`)
+    mutationFn: (wo: WOQueueItem) => approveQC(wo.work_order_id, remarks || undefined),
+    onSuccess: (_inspection, wo) => {
+      setApprovedWO(wo)
+      toast.success(`WO ${wo.wo_number} approved`)
       invalidateQueues()
+      void qc.invalidateQueries({ queryKey: ["work-orders-inbox"] })
+      void qc.invalidateQueries({ queryKey: ["sales-orders-inbox"] })
+      void qc.invalidateQueries({ queryKey: ["dispatch-queue-inbox"] })
       closeDialog()
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || "Failed to approve QC")
+    onError: (error: unknown) => {
+      toast.error(isAxiosError(error) ? extractErrorMessage(error) : "Failed to approve QC")
     },
   })
 
@@ -128,8 +139,8 @@ export default function QCDashboardPage() {
       invalidateQueues()
       closeDialog()
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || "Failed to reject QC")
+    onError: (error: unknown) => {
+      toast.error(isAxiosError(error) ? extractErrorMessage(error) : "Failed to reject QC")
     },
   })
 
@@ -140,8 +151,8 @@ export default function QCDashboardPage() {
       invalidateQueues()
       closeDialog()
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || "Failed to send to rework")
+    onError: (error: unknown) => {
+      toast.error(isAxiosError(error) ? extractErrorMessage(error) : "Failed to send to rework")
     },
   })
 
@@ -152,8 +163,8 @@ export default function QCDashboardPage() {
       invalidateQueues()
       closeDialog()
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || "Failed to scrap batch")
+    onError: (error: unknown) => {
+      toast.error(isAxiosError(error) ? extractErrorMessage(error) : "Failed to scrap batch")
     },
   })
 
@@ -173,7 +184,7 @@ export default function QCDashboardPage() {
 
   const handleConfirm = () => {
     if (!activeWO) return
-    if (dialogMode === "approve") approveMutation.mutate()
+    if (dialogMode === "approve") approveMutation.mutate(activeWO)
     else if (dialogMode === "reject") rejectMutation.mutate()
     else if (dialogMode === "rework") reworkMutation.mutate()
     else if (dialogMode === "scrap") scrapMutation.mutate()
@@ -238,7 +249,7 @@ export default function QCDashboardPage() {
     
     const guidances = allBatches
       .map(b => AssistantEngine.getGuidance(b))
-      .filter(Boolean) as any[];
+      .filter((guidance): guidance is AssistantGuidance => guidance !== null);
       
     if (guidances.length === 0) return null;
     
@@ -269,6 +280,18 @@ export default function QCDashboardPage() {
           </p>
         </div>
       </div>
+
+      {approvedWO && (
+        <Card>
+          <CardHeader><CardTitle>QC approved for {approvedWO.wo_number}</CardTitle></CardHeader>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">Open the work order to see the next step after finished-goods receipt.</p>
+            <Button asChild variant="outline">
+              <Link to={`/work-orders/${approvedWO.work_order_id}`}>View Work Order</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {topGuidance && (
         <div className="mb-2">
@@ -461,7 +484,11 @@ export default function QCDashboardPage() {
               <TableBody>
                 {reworkQueue.map((wo) => (
                   <TableRow key={wo.work_order_id}>
-                    <TableCell className="font-mono">{wo.wo_number}</TableCell>
+                    <TableCell>
+                      <Link className="font-mono text-blue-700 hover:underline" to={`/work-orders/${wo.work_order_id}`}>
+                        {wo.wo_number}
+                      </Link>
+                    </TableCell>
                     <TableCell className="font-mono text-xs">{wo.product_id}</TableCell>
                     <TableCell>{wo.produced_quantity}</TableCell>
                     <TableCell>{wo.due_date || "—"}</TableCell>

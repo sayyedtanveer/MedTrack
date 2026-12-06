@@ -13,6 +13,7 @@ from sqlalchemy import and_, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.services.audit_log_service import AuditLogService
 from backend.app.infrastructure.persistence.models.finance_models import (
     ChartOfAccountModel,
     FinancialTransactionModel,
@@ -375,6 +376,7 @@ class FinanceService:
         created_by: uuid.UUID,
         notes: Optional[str] = None,
         terms: Optional[str] = None,
+        commit: bool = True,
     ) -> InvoiceModel:
         settings = await self.ensure_finance_setup(tenant_id)
         invoice_number = await self._next_invoice_number(tenant_id)
@@ -401,7 +403,10 @@ class FinanceService:
         if existing_invoice:
             if so.status == "DELIVERED":
                 so.status = "INVOICED"
-                await self.session.commit()
+                if commit:
+                    await self.session.commit()
+                else:
+                    await self.session.flush()
             return existing_invoice
 
         client = await self.session.scalar(select(ClientModel).where(ClientModel.id == so.client_id))
@@ -466,8 +471,21 @@ class FinanceService:
         if so.status == "DELIVERED":
             so.status = "INVOICED"
 
-        await self.session.commit()
-        await self.session.refresh(invoice)
+        await AuditLogService(self.session).log_action(
+            tenant_id=tenant_id,
+            user_id=created_by,
+            action_type="invoice_created",
+            entity_type="invoice",
+            entity_id=invoice.id,
+            before_state={},
+            after_state={"status": invoice.status, "grand_total": str(invoice.grand_total)},
+        )
+
+        if commit:
+            await self.session.commit()
+            await self.session.refresh(invoice)
+        else:
+            await self.session.flush()
         return invoice
 
     async def create_invoice_manual(
@@ -682,6 +700,7 @@ class FinanceService:
         )
         self.session.add(payment)
 
+        previous_invoice_state = {"status": invoice.status, "paid_amount": str(invoice.paid_amount or 0)}
         new_paid = _as_float(invoice.paid_amount) + amount
         invoice.paid_amount = new_paid
         new_balance = _as_float(invoice.grand_total) - new_paid
@@ -723,6 +742,16 @@ class FinanceService:
             created_by=created_by,
         )
 
+        await AuditLogService(self.session).log_action(
+            tenant_id=tenant_id,
+            user_id=created_by,
+            action_type="invoice_payment_recorded",
+            entity_type="invoice",
+            entity_id=invoice.id,
+            before_state=previous_invoice_state,
+            after_state={"status": invoice.status, "paid_amount": str(invoice.paid_amount)},
+            metadata={"payment_id": str(payment.id)},
+        )
         await self.session.commit()
         await self.session.refresh(payment)
         return payment

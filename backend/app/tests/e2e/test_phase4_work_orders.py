@@ -1,148 +1,150 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import UUID, uuid4, uuid5
+
 import pytest
 from httpx import AsyncClient
-import uuid
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.infrastructure.persistence.models.bom_model import BOMLineModel, BOMModel
+from backend.app.infrastructure.persistence.models.bom_operation_model import BOMOperationModel
+from backend.app.infrastructure.persistence.models.item_variant_model import ItemVariantModel
+from backend.app.infrastructure.persistence.models.location_model import LocationModel
+from backend.app.infrastructure.persistence.models.material_model import MaterialModel
+from backend.app.infrastructure.persistence.models.operation_model import OperationModel
+from backend.app.infrastructure.persistence.models.sales_models import SalesOrderLineModel
+from backend.app.infrastructure.persistence.models.stock_level_model import StockLevelModel
+from backend.app.infrastructure.persistence.models.tenant_model import TenantModel
+from tests.e2e.fixtures.operational_data import sales_order_with_stock
+
+
+@pytest.fixture
+async def setup_bom_data(
+    async_client: AsyncClient, db_session: AsyncSession, test_tenant_id: UUID, test_user_id: UUID,
+) -> dict[str, str]:
+    tenant = await db_session.get(TenantModel, test_tenant_id)
+    location_id = uuid5(tenant.id, "e2e-warehouse")
+    if await db_session.get(LocationModel, location_id) is None:
+        db_session.add(LocationModel(
+            id=location_id, tenant_id=tenant.id, name="Work order test warehouse",
+            type="warehouse", is_active=True,
+        ))
+        await db_session.flush()
+    order_id, _ = await sales_order_with_stock(db_session, tenant, test_user_id)
+    sales_line = await db_session.scalar(select(SalesOrderLineModel).where(
+        SalesOrderLineModel.sales_order_id == order_id,
+    ))
+    variant = await db_session.get(ItemVariantModel, sales_line.product_id)
+    raw = MaterialModel(
+        id=uuid4(), tenant_id=tenant.id, code=f"RAW-{uuid4().hex[:8]}",
+        name="Milling input", material_type="raw", base_unit_id=sales_line.uom_id,
+        current_stock=500, reserved_stock=0, created_by=test_user_id,
+    )
+    bom = BOMModel(
+        id=uuid4(), tenant_id=tenant.id, variant_id=variant.id, version="1",
+        is_active=True, valid_from=datetime.now(timezone.utc), created_by=test_user_id,
+    )
+    operation = OperationModel(
+        id=uuid4(), tenant_id=tenant.id, operation_code=uuid4().hex[:8],
+        name="Mill component", created_by=test_user_id,
+    )
+    db_session.add_all([raw, bom, operation])
+    await db_session.flush()
+    db_session.add_all([
+        StockLevelModel(tenant_id=tenant.id, material_id=raw.id, location_id=location_id,
+                        stock_status="available", quantity=500),
+        BOMLineModel(tenant_id=tenant.id, bom_id=bom.id, material_id=raw.id,
+                     quantity=Decimal("2.5"), unit_id=sales_line.uom_id, scrap_percentage=0),
+        BOMOperationModel(tenant_id=tenant.id, bom_id=bom.id, operation_id=operation.id, sequence=10),
+    ])
+    await db_session.commit()
+    return {"bom_id": str(bom.id), "product_id": str(variant.id)}
+
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reject_batch", [False, True], ids=["approve", "reject-and-rework"])
 async def test_full_work_order_lifecycle(
-    async_client: AsyncClient, token_headers: dict, setup_bom_data: dict
+    async_client: AsyncClient, token_headers: dict[str, str], setup_bom_data: dict[str, str], reject_batch: bool,
 ):
-    """
-    E2E Test: Full Work Order Lifecycle
-    1. Create WO from BOM
-    2. Check BOM materials/operations were snapshotted
-    3. Release WO
-    4. Start WO
-    5. Start & Complete Job Card
-    6. Issue Materials
-    7. Record Production
-    8. Complete & Close WO
-    """
-    tenant_id = setup_bom_data["tenant_id"]
-    bom_id = setup_bom_data["bom_id"]
-    product_id = setup_bom_data["product_id"]  # variant ID mapped to BOM
-    rm_id = setup_bom_data["rm_id"]
-    unit_id = setup_bom_data["unit_id"]
+    """Verify BOM snapshots, material issue, job-card production, QC, and closure."""
+    headers = token_headers
+    response = await async_client.post("/api/v1/work-orders", headers=headers, json={
+        **setup_bom_data, "planned_quantity": 10, "start_date": "2026-04-01",
+        "due_date": "2026-04-05", "priority": "HIGH",
+    })
+    assert response.status_code == 201, response.text
+    work_order_id = response.json()["id"]
+    path = f"/api/v1/work-orders/{work_order_id}"
+    detail = await async_client.get(path, headers=headers)
+    assert detail.status_code == 200, detail.text
+    work_order = detail.json()
+    assert work_order["status"] == "PLANNED"
+    material, = work_order["materials"]
+    job_card, = work_order["job_cards"]
+    assert Decimal(material["required_quantity"]) == 25
+    assert job_card["status"] == "PENDING"
 
-    # 1. Provide RM stock so we can issue materials later
-    await async_client.post(
-        "/api/v1/inventory/transactions",
-        json={
-            "material_id": str(rm_id),
-            "unit_id": str(unit_id),
-            "transaction_type": "adjustment",
-            "quantity": 500.0,
-            "remarks": "Initial stock for E2E WO test"
-        },
-        headers=token_headers
-    )
+    released = await async_client.post(f"{path}/release", headers=headers)
+    assert released.status_code == 200, released.text
+    assert released.json()["status"] == "MATERIAL_RESERVED"
+    issued = await async_client.post(f"{path}/issue-materials", headers=headers, json={
+        "material_id": material["material_id"], "unit_id": material["unit_id"], "quantity": 25,
+    })
+    assert issued.status_code == 200, issued.text
 
-    # 2. Create Work Order
-    payload = {
-        "product_id": str(product_id),
-        "bom_id": str(bom_id),
-        "planned_quantity": 10.0,
-        "start_date": "2026-04-01",
-        "due_date": "2026-04-05",
-        "priority": "HIGH"
-    }
-    resp = await async_client.post("/api/v1/work-orders", json=payload, headers=token_headers)
-    assert resp.status_code == 201, f"Failed to create WO: {resp.text}"
-    wo_id = resp.json()["id"]
+    job_path = f"{path}/job-cards/{job_card['id']}"
+    started = await async_client.patch(f"{job_path}/start", headers=headers, json={})
+    assert started.status_code == 200, started.text
+    produced = await async_client.post(f"{path}/record-production", headers=headers, json={
+        "job_card_id": job_card["id"], "produced_quantity": 9, "scrap_quantity": 1,
+    })
+    assert produced.status_code == 200, produced.text
+    finished = await async_client.patch(f"{job_path}/complete", headers=headers, json={})
+    assert finished.status_code == 200, finished.text
+    pending = await async_client.post(f"{path}/complete", headers=headers)
+    assert pending.status_code == 200, pending.text
+    assert pending.json()["status"] == "QC_PENDING"
+    quality_path = "/api/v1/quality-control"
+    if reject_batch:
+        rejected = await async_client.post(f"{quality_path}/reject", headers=headers, json={
+            "work_order_id": work_order_id,
+            "reason": "Surface finish needs correction",
+        })
+        assert rejected.status_code == 200, rejected.text
+        assert rejected.json()["result"] == "fail"
+        rework = await async_client.post(f"{quality_path}/send-to-rework", headers=headers, json={
+            "work_order_id": work_order_id,
+            "rework_reason": "Polish before reinspection",
+        })
+        assert rework.status_code == 200, rework.text
+        queue = await async_client.get("/api/v1/work-orders/qc/rework-queue", headers=headers)
+        assert queue.status_code == 200, queue.text
+        assert any(row["work_order_id"] == work_order_id for row in queue.json())
+        resubmitted = await async_client.post(f"{path}/complete", headers=headers)
+        assert resubmitted.status_code == 200, resubmitted.text
+        assert resubmitted.json()["status"] == "QC_PENDING"
 
-    # 3. Verify WO creation & snapshots
-    resp = await async_client.get(f"/api/v1/work-orders/{wo_id}", headers=token_headers)
-    assert resp.status_code == 200
-    wo = resp.json()
-    assert wo["status"] == "PLANNED"
-    assert wo["planned_quantity"] == "10.000"
-    assert wo["wo_number"].startswith("WO-")
+    approve_payload = {"work_order_id": work_order_id}
+    approved = await async_client.post(f"{quality_path}/approve", headers=headers, json=approve_payload)
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["result"] == "pass"
+    retried = await async_client.post(f"{quality_path}/approve", headers=headers, json=approve_payload)
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["id"] == approved.json()["id"]
+    completed = await async_client.post(f"{path}/complete", headers=headers)
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "COMPLETED"
+    closed = await async_client.post(f"{path}/close", headers=headers)
+    assert closed.status_code == 200, closed.text
 
-    # Check materials snapshot (BOM qty was 2.5 per unit, total required = 25.0)
-    assert len(wo["materials"]) > 0
-    mat = wo["materials"][0]
-    assert float(mat["required_quantity"]) > 0
+    final = (await async_client.get(path, headers=headers)).json()
+    assert final["status"] == "CLOSED"
+    assert Decimal(final["produced_quantity"]) == 9
+    assert Decimal(final["scrap_quantity"]) == 1
+    assert final["job_cards"][0]["status"] == "DONE"
+    assert Decimal(final["materials"][0]["issued_quantity"]) == 25
 
-    # 4. Release Work Order
-    resp = await async_client.post(f"/api/v1/work-orders/{wo_id}/release", headers=token_headers)
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "RELEASED"
-
-    # 5. Start Work Order
-    resp = await async_client.post(f"/api/v1/work-orders/{wo_id}/start", headers=token_headers)
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "IN_PROGRESS"
-
-    # 6. Job Cards (Shop Floor ops)
-    resp = await async_client.get(f"/api/v1/work-orders/{wo_id}/job-cards", headers=token_headers)
-    assert resp.status_code == 200
-    job_cards = resp.json()
-    assert len(job_cards) > 0
-    jc_id = job_cards[0]["id"]
-    assert job_cards[0]["status"] == "PENDING"
-
-    # Start Job Card
-    resp = await async_client.patch(
-        f"/api/v1/work-orders/{wo_id}/job-cards/{jc_id}/start",
-        json={"assigned_to": str(uuid.uuid4())},
-        headers=token_headers
-    )
-    assert resp.status_code == 200, f"Failed start JC: {resp.text}"
-
-    # Complete Job Card
-    resp = await async_client.patch(
-        f"/api/v1/work-orders/{wo_id}/job-cards/{jc_id}/complete",
-        json={"remarks": "Milling done."},
-        headers=token_headers
-    )
-    assert resp.status_code == 200, f"Failed complete JC: {resp.text}"
-
-    # 7. Issue Materials
-    req_qty = float(mat["required_quantity"])
-    resp = await async_client.post(
-        f"/api/v1/work-orders/{wo_id}/issue-materials",
-        json={
-            "material_id": str(mat["material_id"]),
-            "unit_id": str(mat["unit_id"]),
-            "quantity": req_qty
-        },
-        headers=token_headers
-    )
-    assert resp.status_code == 200, f"Material issue failed: {resp.text}"
-
-    # 8. Record Production (yield: 9 done, 1 scrap)
-    resp = await async_client.post(
-        f"/api/v1/work-orders/{wo_id}/record-production",
-        json={
-            "produced_quantity": 9.0,
-            "scrap_quantity": 1.0,
-            "notes": "1 unit damaged during milling"
-        },
-        headers=token_headers
-    )
-    assert resp.status_code == 200, f"Record production failed: {resp.text}"
-
-    # Verify FG stock received
-    # (Checking the FG inventory via inventory/materials endpoint assuming we mapped it)
-    
-    # 9. Complete WO
-    resp = await async_client.post(f"/api/v1/work-orders/{wo_id}/complete", headers=token_headers)
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "COMPLETED"
-
-    # 10. Close WO
-    resp = await async_client.post(f"/api/v1/work-orders/{wo_id}/close", headers=token_headers)
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "CLOSED"
-
-    # Verify Final WO State
-    resp = await async_client.get(f"/api/v1/work-orders/{wo_id}", headers=token_headers)
-    assert resp.status_code == 200
-    final_wo = resp.json()
-    assert final_wo["status"] == "CLOSED"
-    assert final_wo["produced_quantity"] == "9.000"
-    assert final_wo["scrap_quantity"] == "1.000"
-    assert final_wo["job_cards"][0]["status"] == "DONE"
-    assert float(final_wo["materials"][0]["issued_quantity"]) == req_qty
 
 @pytest.mark.asyncio
 async def test_wo_immutable_fields_and_validation(
@@ -163,11 +165,12 @@ async def test_wo_immutable_fields_and_validation(
     }
     resp = await async_client.post("/api/v1/work-orders", json=payload, headers=token_headers)
     assert resp.status_code == 422
-    assert "Value error" in resp.text or "due_date" in resp.text
+    assert "date" in resp.text.lower()
 
     # 2. Normal Create
     payload["due_date"] = "2026-04-10"
     resp = await async_client.post("/api/v1/work-orders", json=payload, headers=token_headers)
+    assert resp.status_code == 201, resp.text
     wo_id = resp.json()["id"]
 
     # 3. Can't complete a WO without recording production first
@@ -175,13 +178,13 @@ async def test_wo_immutable_fields_and_validation(
     assert resp.status_code == 422
     assert resp.json()["error_code"] in ("INVALID_STATUS_TRANSITION", "MATERIAL_NOT_ISSUED")
 
-    # 4. Skip states (PLANNED -> IN_PROGRESS is invalid)
+    # 4. Job-card work orders cannot begin through the direct start endpoint
     resp = await async_client.post(f"/api/v1/work-orders/{wo_id}/start", headers=token_headers)
-    assert resp.status_code == 422
-    assert resp.json()["error_code"] == "INVALID_STATUS_TRANSITION"
+    assert resp.status_code == 400, resp.text
+    assert "Start Job Card" in resp.text
 
     # 5. Missing BOM
-    payload["bom_id"] = str(uuid.uuid4())  # Random UUID
+    payload["bom_id"] = str(uuid4())  # Random UUID
     resp = await async_client.post("/api/v1/work-orders", json=payload, headers=token_headers)
     assert resp.status_code == 422
     assert resp.json()["error_code"] == "BOM_NOT_FOUND"

@@ -143,6 +143,7 @@ async def list_work_orders(
             summary_dict = {
                 "id": wo.id,
                 "wo_number": wo.wo_number,
+                "sales_order_id": wo.sales_order_id,
                 "product_id": wo.product_id,
                 "product_name": wo.product.name if wo.product else None,
                 "product_code": wo.product.code if wo.product else None,
@@ -824,7 +825,7 @@ async def get_rework_queue(
         return queue
 
 
-@router.post("/{work_order_id}/qc/approve", status_code=status.HTTP_200_OK)
+@router.post("/{work_order_id}/qc/approve", status_code=status.HTTP_200_OK, dependencies=[Depends(require_permission("quality:write"))])
 async def qc_approve(
     work_order_id: uuid.UUID,
     body: dict,
@@ -847,7 +848,7 @@ async def qc_approve(
         return {"status": "FG_RECEIVED"}
 
 
-@router.post("/{work_order_id}/qc/reject", status_code=status.HTTP_200_OK)
+@router.post("/{work_order_id}/qc/reject", status_code=status.HTTP_200_OK, dependencies=[Depends(require_permission("quality:write"))])
 async def qc_reject(
     work_order_id: uuid.UUID,
     body: dict,
@@ -868,10 +869,10 @@ async def qc_reject(
         )
         await handler.handle_qc_reject(cmd)
         await session.commit()
-        return {"status": "QC_REJECTED"}
+        return {"status": "REWORK" if cmd.send_to_rework else "QC_REJECTED"}
 
 
-@router.post("/{work_order_id}/qc/send-to-rework", status_code=status.HTTP_200_OK)
+@router.post("/{work_order_id}/qc/send-to-rework", status_code=status.HTTP_200_OK, dependencies=[Depends(require_permission("quality:write"))])
 async def qc_send_to_rework(
     work_order_id: uuid.UUID,
     body: dict,

@@ -215,7 +215,7 @@ def sync_client() -> TestClient:
 
 
 @pytest.fixture
-async def async_client(test_container: Container, monkeypatch) -> AsyncGenerator[AsyncClient, None]:
+async def async_client(test_container: Container, monkeypatch, test_tenant_id, test_user_id, test_user_email, test_user_password) -> AsyncGenerator[AsyncClient, None]:
     """
     Provide an async HTTP client for testing.
     Ensures the app uses the SQLite in-memory test container.
@@ -224,6 +224,15 @@ async def async_client(test_container: Container, monkeypatch) -> AsyncGenerator
         "backend.app.main.Container.create",
         classmethod(lambda cls, settings: test_container),
     )
+    from backend.app.infrastructure.persistence.models.tenant_model import TenantModel
+    from backend.app.infrastructure.persistence.models.user_model import UserModel
+    async with test_container.session_factory() as seed:
+        if await seed.get(TenantModel, test_tenant_id) is None:
+            seed.add(TenantModel(id=test_tenant_id, name="Test workspace", slug="test-workspace", status="active"))
+        if await seed.get(UserModel, test_user_id) is None:
+            seed.add(UserModel(id=test_user_id, tenant_id=test_tenant_id, email=test_user_email,
+                hashed_password=password_hasher.hash(test_user_password), first_name="Test", last_name="Admin", role="admin"))
+        await seed.commit()
     app.state.container = test_container
     transport = ASGITransport(app=cast(Any, app))
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -341,3 +350,52 @@ def pytest_collection_modifyitems(items):
     for item in items:
         if "async_client" in item.fixturenames or "db_session" in item.fixturenames:
             item.add_marker(pytest.mark.asyncio)
+
+
+@pytest.fixture
+async def test_session(db_session):
+    yield db_session
+
+
+@pytest.fixture
+async def client(async_client):
+    yield async_client
+
+
+@pytest.fixture
+def get_token(test_user_id, test_tenant_id):
+    async def token():
+        return jwt_handler.create_access_token(user_id=str(test_user_id), tenant_id=str(test_tenant_id), role='admin')
+    return token
+
+
+@pytest.fixture
+def bom_payload(sample_bom_create_payload):
+    return sample_bom_create_payload
+
+
+@pytest.fixture
+def bom_line_payload():
+    return {'material_id': str(uuid.uuid4()), 'unit_id': str(uuid.uuid4()), 'quantity': 1}
+
+
+@pytest.fixture
+def workstation_payload():
+    return {'code': 'WS-' + uuid.uuid4().hex[:8], 'name': 'Test workstation', 'hourly_rate': 50, 'capacity_hours_per_day': 8}
+
+
+@pytest.fixture
+async def operation_payload(authenticated_async_client, workstation_payload):
+    response = await authenticated_async_client.post('/api/v1/workstations', json=workstation_payload)
+    assert response.status_code == 201, response.text
+    identifier = response.json()
+    return {'name': 'Test operation', 'workstation_id': identifier if isinstance(identifier, str) else identifier['id'], 'setup_time': 5, 'run_time': 10}
+
+# PostgreSQL UUID has numeric affinity in SQLite unless compiled as text.
+# Keep UUID hex strings intact, including UUID(int=0) test identifiers.
+from sqlalchemy.ext.compiler import compiles as _compiles
+from sqlalchemy.dialects.postgresql import UUID as _PG_UUID
+
+@_compiles(_PG_UUID, "sqlite")
+def _sqlite_uuid_type(type_, compiler, **kwargs):
+    return "CHAR(32)"

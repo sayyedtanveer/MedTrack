@@ -39,104 +39,10 @@ from backend.app.domain.sales.value_objects.order_status import OrderStatus
 # Helper: Create a complete sales order with ready inventory
 # ─────────────────────────────────────────────────────────────────────────────
 
-async def _create_test_so_with_inventory(
-    session: AsyncSession,
-    test_tenant: TenantModel,
-    admin_user_id: uuid.UUID,
-) -> tuple[uuid.UUID, list[dict]]:
-    """
-    Create a complete SO ready for delivery:
-    1. Create material, variant
-    2. Create opening inventory stock
-    3. Create SO with line items
-    4. Return (so_id, [line_ids])
-    """
-    now_str = date.today().isoformat()
-
-    # Create test material
-    material = MaterialModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        name="Test Material",
-        code=f"MAT-{uuid.uuid4().hex[:6].upper()}",
-        description="Test material for Phase 5",
-        purchase_uom="PCS",
-        is_active=True,
-        created_by=admin_user_id,
-    )
-    session.add(material)
-
-    # Create variant
-    variant = ItemVariantModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        template_id=uuid.uuid4(),  # Simplified; normally refs ItemTemplateModel
-        code=f"VAR-{uuid.uuid4().hex[:6].upper()}",
-        name="Test Variant",
-        variant_key="V1",
-        attribute_values={},
-        is_active=True,
-    )
-    session.add(variant)
-    await session.flush()  # Flush to get IDs before referencing
-
-    # Create opening inventory stock
-    stock = StockLevelModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        variant_id=variant.id,
-        warehouse_id=None,  # Default warehouse
-        quantity_on_hand=Decimal("100"),
-        quantity_reserved=Decimal("0"),
-        quantity_available=Decimal("100"),
-        created_at=None,
-    )
-    session.add(stock)
-
-    # Create sales order
-    so = SalesOrderModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        sales_order_number=f"SO-{uuid.uuid4().hex[:6].upper()}",
-        client_id=None,  # Simplify for test
-        status=OrderStatus.CONFIRMED.value,  # Pre-confirm so it's ready for delivery
-        order_date=date.today(),
-        requested_delivery_date=date.today(),
-        delivery_address="Test Address",
-        currency="USD",
-        subtotal=Decimal("1000"),
-        tax_amount=Decimal("100"),
-        grand_total=Decimal("1100"),
-        notes="Test SO for Phase 5",
-        created_by=admin_user_id,
-        client_name="Test Client",
-        client_address="Client Address",
-        client_gst_number="GST123",
-    )
-    session.add(so)
-
-    # Create SO line item
-    so_line = SalesOrderLineModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        sales_order_id=so.id,
-        variant_id=variant.id,
-        quantity_ordered=Decimal("10"),
-        quantity_delivered=Decimal("0"),
-        unit_price=Decimal("100"),
-        discount_amount=Decimal("0"),
-        line_total=Decimal("1000"),
-        notes="Line 1",
-    )
-    session.add(so_line)
-    await session.flush()
-
-    return so.id, [
-        {
-            "sales_order_line_id": so_line.id,
-            "quantity": Decimal("10"),
-        }
-    ]
+async def _create_test_so_with_inventory(session: AsyncSession, test_tenant: TenantModel, admin_user_id: uuid.UUID):
+    from tests.e2e.fixtures.operational_data import sales_order_with_stock
+    result = await sales_order_with_stock(session, test_tenant, admin_user_id, delivered=False)
+    return result
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -267,7 +173,7 @@ async def test_delivery_deliver_completes_lifecycle(
         f"/api/v1/deliveries/{delivery_id}/deliver",
         headers=admin_user["headers"],
     )
-    assert deliver_resp.status_code == 200
+    assert deliver_resp.status_code == 200, deliver_resp.text
     data = deliver_resp.json()
     assert data["status"] in ("DELIVERED", "COMPLETED")
     assert data["delivered_at"] is not None
@@ -278,7 +184,6 @@ async def test_delivery_deliver_completes_lifecycle(
     assert so.status in (
         OrderStatus.DELIVERED.value,
         OrderStatus.INVOICED.value,
-        OrderStatus.IN_TRANSIT.value,
     )
 
 
@@ -396,7 +301,7 @@ async def test_delivery_auto_invoice_on_complete(
         f"/api/v1/deliveries/{delivery_id}/deliver",
         headers=admin_user["headers"],
     )
-    assert deliver_resp.status_code == 200
+    assert deliver_resp.status_code == 200, deliver_resp.text
 
     # Verify invoice was auto-created
     invoice_stmt = select(InvoiceModel).where(
@@ -409,11 +314,11 @@ async def test_delivery_auto_invoice_on_complete(
     assert len(invoices) > 0, f"Expected auto-invoice on delivery completion (Gap #7)"
 
     invoice = invoices[0]
-    assert invoice.status in ("GENERATED", "PENDING")
+    assert invoice.status == "DRAFT"
     # Verify amount matches SO grand_total
     so = await e2e_db_session.get(SalesOrderModel, so_id)
     await e2e_db_session.refresh(so)
-    assert Decimal(str(invoice.total_amount or 0)) == Decimal(str(so.grand_total))
+    assert Decimal(str(invoice.grand_total or 0)) == Decimal(str(so.grand_total))
 
 
 @pytest.mark.asyncio

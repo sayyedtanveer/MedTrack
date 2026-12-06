@@ -19,6 +19,7 @@ import { Plus, Edit2, IndianRupee, KeyRound, Copy, Check } from 'lucide-react';
 import { formatCurrency } from '@/utils/currency';
 import { useToast } from '@/hooks/use-toast';
 import { useAuthStore } from '@/app/store/authStore';
+import { usePermissions } from '@/hooks/usePermissions';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { MasterDataImportWizard } from '@/components/data/MasterDataImportWizard';
 import { Upload, Download } from 'lucide-react';
@@ -41,6 +42,7 @@ export default function ClientsListPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const tenantId = useAuthStore((state) => state.tenant_id);
+  const canViewHistory = usePermissions().isAdmin();
   const clientLoginUrl = `${window.location.origin}/client/login`;
   const [clients, setClients] = useState<SalesClient[]>([]);
   const [clientUsers, setClientUsers] = useState<User[]>([]);
@@ -57,7 +59,7 @@ export default function ClientsListPage() {
 
   const handleExport = async () => {
     try {
-      const response = await apiClient.get('/clients/export', { responseType: 'blob' });
+      const response = await apiClient.get('/sales/clients/export', { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -213,6 +215,7 @@ export default function ClientsListPage() {
           <p className="text-gray-600 mt-1">Manage client information and credit limits</p>
         </div>
         <div className="flex gap-2">
+          {canViewHistory && <Button variant="outline" onClick={() => navigate('/sales/clients/history')}>Client History</Button>}
           <Button variant="outline" onClick={handleExport}>
             <Download className="mr-2 h-4 w-4" />
             Export
@@ -228,7 +231,7 @@ export default function ClientsListPage() {
             <DialogContent className="max-w-2xl">
               <MasterDataImportWizard 
                 moduleName="clients"
-                apiPrefix="/clients"
+                apiPrefix="/sales/clients"
                 onCancel={() => setShowImportDialog(false)}
                 onComplete={() => {
                   setShowImportDialog(false);
@@ -346,7 +349,7 @@ export default function ClientsListPage() {
                     return (
                       <tr key={client.id} className="border-b hover:bg-gray-50">
                         <td className="px-4 py-3 font-medium">{client.code}</td>
-                        <td className="px-4 py-3">{client.name}</td>
+                        <td className="px-4 py-3">{canViewHistory ? <button className="font-medium text-blue-600 hover:underline" onClick={() => navigate(`/sales/clients/${client.id}`)}>{client.name}</button> : client.name}</td>
                         <td className="px-4 py-3 text-gray-600">{client.email || '-'}</td>
                         <td className="px-4 py-3">
                           <div className={`inline-block px-3 py-1 rounded-full border text-sm ${getCreditColor(usagePercent)}`}>

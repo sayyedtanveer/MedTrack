@@ -32,6 +32,7 @@ async def test_admin_can_manage_custom_role_and_permissions(async_client, db_ses
             name="Dynamic RBAC Tenant",
             slug=f"dynamic-rbac-{uuid.uuid4().hex[:8]}",
             plan="starter",
+            status="active",
             is_active=True,
             is_deleted=False,
         )

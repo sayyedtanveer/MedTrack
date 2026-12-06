@@ -34,7 +34,7 @@ export interface CreateOperationInput {
   run_time?: number
 }
 
-export interface UpdateOperationInput extends Partial<CreateOperationInput> {}
+export type UpdateOperationInput = Partial<CreateOperationInput>
 
 export const operationsService = {
   /**

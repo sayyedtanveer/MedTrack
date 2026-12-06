@@ -13,7 +13,7 @@ export class SalesProvider implements IAssistantProvider<SalesOrder> {
     let guidance: Partial<AssistantGuidance> = { warnings: [] };
 
     switch (order.status) {
-      case OrderStatus.DRAFT:
+      case OrderStatus.DRAFT: {
         const hasMissingPrices = order.lines.some(l => l.unit_price <= 0);
         if (hasMissingPrices) {
           guidance.warnings!.push('One or more items have a price of 0. Please check the price list.');
@@ -29,8 +29,10 @@ export class SalesProvider implements IAssistantProvider<SalesOrder> {
           progress: buildSalesProgress('draft', []),
           actionId: AssistantAction.SUBMIT_FOR_APPROVAL,
           pulseActionId: 'submit',
+          route: { module: 'Sales', destination: 'SalesOrderDetail', id: order.id }
         };
         break;
+      }
 
       case OrderStatus.PENDING_APPROVAL:
         guidance = {
@@ -42,7 +44,8 @@ export class SalesProvider implements IAssistantProvider<SalesOrder> {
           priority: 'high',
           progress: buildSalesProgress('approved', ['draft']),
           actionId: AssistantAction.APPROVE_ORDER,
-          pulseActionId: 'approve'
+          pulseActionId: 'approve',
+          route: { module: 'Sales', destination: 'SalesOrderDetail', id: order.id }
         };
         break;
 
@@ -56,7 +59,8 @@ export class SalesProvider implements IAssistantProvider<SalesOrder> {
           priority: 'high',
           progress: buildSalesProgress('confirmed', ['draft', 'approved']),
           actionId: AssistantAction.CONFIRM_ORDER,
-          pulseActionId: 'confirm'
+          pulseActionId: 'confirm',
+          route: { module: 'Sales', destination: 'SalesOrderDetail', id: order.id }
         };
         break;
 
@@ -66,15 +70,16 @@ export class SalesProvider implements IAssistantProvider<SalesOrder> {
           currentStage: 'Rejected',
           completedStages: [],
           recommendedAction: `Review Rejection for ${order.order_number || ''}`,
-          reason: `Sales Order ${order.order_number || ''} was rejected. Review the notes and edit the draft to resubmit.`,
+          reason: `Sales Order ${order.order_number || ''} was rejected. Review the rejection notes, reopen the sales order as a draft, then make changes and resubmit.`,
           priority: 'high',
           progress: buildSalesProgress('draft', []),
-          actionId: AssistantAction.EDIT_ORDER
+          actionId: AssistantAction.REVIEW_REJECTION,
+          route: { module: 'Sales', destination: 'SalesOrderDetail', id: order.id }
         };
         break;
 
       case OrderStatus.CONFIRMED:
-      case OrderStatus.PROCESSING:
+      case OrderStatus.PROCESSING: {
         const requiresProduction = order.lines.some(l => l.production_required);
         
         if (requiresProduction) {
@@ -87,7 +92,8 @@ export class SalesProvider implements IAssistantProvider<SalesOrder> {
             priority: 'high',
             progress: buildSalesProgress('production', ['draft', 'approved', 'confirmed']),
             actionId: AssistantAction.CREATE_WORK_ORDER,
-            pulseActionId: 'create_work_order'
+            pulseActionId: 'create_work_order',
+            route: { module: 'Sales', destination: 'SalesOrderDetail', id: order.id }
           };
         } else {
           guidance = {
@@ -98,11 +104,13 @@ export class SalesProvider implements IAssistantProvider<SalesOrder> {
             reason: `Items for ${order.order_number || ''} are available in inventory. Allocate stock to prepare for dispatch.`,
             priority: 'medium',
             progress: buildSalesProgress('production', ['draft', 'approved', 'confirmed']),
-            actionId: AssistantAction.ALLOCATE_STOCK
+            actionId: AssistantAction.ALLOCATE_STOCK,
+            route: { module: 'Sales', destination: 'SalesOrderDetail', id: order.id }
           };
         }
         break;
-        
+      }
+
       case OrderStatus.WORK_ORDER_CREATED:
       case OrderStatus.PRODUCTION:
         guidance = {
@@ -144,7 +152,8 @@ export class SalesProvider implements IAssistantProvider<SalesOrder> {
           priority: 'high',
           progress: buildSalesProgress('completed', ['draft', 'approved', 'confirmed', 'production', 'dispatch']),
           actionId: AssistantAction.CREATE_INVOICE,
-          pulseActionId: 'create_invoice'
+          pulseActionId: 'create_invoice',
+          route: { module: 'Sales', destination: 'SalesOrderDetail', id: order.id }
         };
         break;
 
@@ -173,7 +182,8 @@ export class SalesProvider implements IAssistantProvider<SalesOrder> {
           reason: 'The order has been fulfilled successfully.',
           priority: 'low',
           progress: buildSalesProgress('completed', ['draft', 'approved', 'confirmed', 'production', 'dispatch']),
-          actionId: AssistantAction.VIEW_INVOICE
+          actionId: AssistantAction.VIEW_INVOICE,
+          route: { module: 'Sales', destination: 'SalesOrderDetail', id: order.id }
         };
         break;
         

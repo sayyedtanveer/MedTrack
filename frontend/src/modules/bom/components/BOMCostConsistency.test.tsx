@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BOMCostBreakdown } from './BOMCostBreakdown'
 import { BOMTreeView } from './BOMTreeView'
 import { BOMLineForm } from './BOMLineForm'
+import { bomService } from '@/services/bom.service'
 import type { BOM, BOMCostResponse, BOMTreeNode } from '@/modules/bom/types/bom.types'
 
 const mocks = vi.hoisted(() => ({ cost: vi.fn(), tree: vi.fn() }))
@@ -62,6 +63,7 @@ it('requires an explicit active unit even when the component has a stock unit', 
   const onAdd = vi.fn()
   show(<BOMLineForm onAdd={onAdd} onCancel={vi.fn()} />)
   fireEvent.change(screen.getByPlaceholderText('Search raw material by name or code...'), { target: { value: 'board' } })
+  await waitFor(() => expect(bomService.getMaterials).toHaveBeenCalledWith(expect.objectContaining({ query: 'board' })))
   fireEvent.click(await screen.findByRole('button', { name: /Wooden board/ }))
 
   const addLine = screen.getByRole('button', { name: 'Add Line' })
@@ -78,9 +80,12 @@ it('requires an explicit active unit even when the component has a stock unit', 
 
   fireEvent.click(screen.getByRole('radio', { name: 'Semi-finished item' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Search semi-finished items' }), { target: { value: 'wooden' } })
+  await waitFor(() => expect(bomService.getMaterials).toHaveBeenCalledWith(expect.objectContaining({ query: 'wooden', material_type: 'semi_finished' })))
   fireEvent.click(await screen.findByRole('button', { name: /Wooden chair seat/ }))
   expect(addLine).toBeDisabled()
-  fireEvent.keyDown(unit, { key: 'Enter' })
+  const semiUnit = screen.getByRole('combobox', { name: 'Unit of measure (required)' })
+  await waitFor(() => expect(semiUnit).toBeEnabled())
+  fireEvent.keyDown(semiUnit, { key: 'Enter' })
   fireEvent.click(await screen.findByRole('option', { name: 'PCS — Pieces' }))
   fireEvent.click(addLine)
   expect(onAdd).toHaveBeenLastCalledWith({ material_id: 'seat', unit_id: 'pcs', quantity: 1, scrap_percentage: 0 })

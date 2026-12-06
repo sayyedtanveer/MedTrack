@@ -14,6 +14,7 @@ import uuid
 from decimal import Decimal
 from datetime import date, datetime, timezone
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.infrastructure.persistence.models.sales_models import (
@@ -60,10 +61,11 @@ async def test_wo_release_with_shortage_creates_requisitions(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(seeded_materials["so_id"]),
-            "product_id": str(seeded_materials["fg_1"].id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
@@ -75,20 +77,15 @@ async def test_wo_release_with_shortage_creates_requisitions(
         f"/api/v1/work-orders/{wo_id}/release",
         headers={"Authorization": f"Bearer {admin_token}"},
     )
-    assert release_response.status_code == 200
+    assert release_response.status_code == 200, release_response.text
     release_data = release_response.json()
     
     # Verify WO is in MATERIAL_PENDING (not enough materials)
     wo = await db_session.get(WorkOrderModel, wo_id)
+    await db_session.refresh(wo)
     assert wo.status == WorkOrderStatus.MATERIAL_PENDING.value
     
     # Verify purchase requisitions were created for the shortage
-    pr_stmt = "SELECT * FROM purchase_requisitions WHERE work_order_id = :wo_id AND tenant_id = :tenant_id AND is_deleted = false"
-    from sqlalchemy import text
-    result = await db_session.execute(text(pr_stmt), {"wo_id": str(wo_id), "tenant_id": str(test_tenant_id)})
-    requisitions = result.fetchall()
-    assert len(requisitions) >= 1, "Expected at least one purchase requisition"
-    
     # Verify PR status is PENDING_APPROVAL
     pr_model = await db_session.execute(
         __import__('sqlalchemy').select(PurchaseRequisitionModel).where(
@@ -123,10 +120,11 @@ async def test_partial_availability_reserves_available_requisitions_short(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(seeded_materials["so_id"]),
-            "product_id": str(seeded_materials["fg_1"].id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
@@ -140,14 +138,16 @@ async def test_partial_availability_reserves_available_requisitions_short(
     
     # Verify WO is MATERIAL_PENDING (partial availability)
     wo = await db_session.get(WorkOrderModel, wo_id)
+    await db_session.refresh(wo)
     assert wo.status == WorkOrderStatus.MATERIAL_PENDING.value
     
     # Verify purchase requisition created (for shortage only)
-    pr_stmt = "SELECT * FROM purchase_requisitions WHERE work_order_id = :wo_id"
-    from sqlalchemy import text
-    result = await db_session.execute(text(pr_stmt), {"wo_id": str(wo_id)})
-    requisitions = result.fetchall()
-    assert len(requisitions) >= 1
+    requisitions = (await db_session.scalars(select(PurchaseRequisitionModel).where(
+        PurchaseRequisitionModel.tenant_id == test_tenant_id,
+        PurchaseRequisitionModel.work_order_id == wo_id,
+        PurchaseRequisitionModel.is_deleted.is_(False),
+    ))).all()
+    assert requisitions
 
 
 @pytest.mark.asyncio
@@ -172,10 +172,11 @@ async def test_po_creation_with_requisition_link_and_permission(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(seeded_materials["so_id"]),
-            "product_id": str(seeded_materials["fg_1"].id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
@@ -278,13 +279,20 @@ async def test_grn_creation_and_inventory_update(
     po_id = uuid.UUID(po_response.json()["id"])
     
     # Create GRN
+    po = await db_session.get(PurchaseOrderModel, po_id)
+    sent = await async_client.put(
+        f"/api/v1/purchase-orders/{po_id}/send",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert sent.status_code == 200, sent.text
+    await db_session.refresh(po, ["lines"])
     grn_response = await async_client.post(
-        "/api/v1/procurement/grn",
+        "/api/v1/grns",
         json={
             "purchase_order_id": str(po_id),
             "lines": [
                 {
-                    "po_line_id": str((await db_session.get(PurchaseOrderModel, po_id)).lines[0].id),
+                    "po_line_id": str(po.lines[0].id),
                     "material_id": str(raw_material.id),
                     "received_quantity": 100,
                 }
@@ -295,6 +303,12 @@ async def test_grn_creation_and_inventory_update(
     assert grn_response.status_code == 201
     grn_id = uuid.UUID(grn_response.json()["id"])
     
+    received = await async_client.put(
+        f"/api/v1/grns/{grn_id}/receive-in-inventory",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert received.status_code == 200, received.text
+
     # Verify inventory updated
     updated_material = await db_session.get(MaterialModel, raw_material.id)
     await db_session.refresh(updated_material)
@@ -335,11 +349,17 @@ async def test_over_receipt_rejected(
     )
     po_id = uuid.UUID(po_response.json()["id"])
     po = await db_session.get(PurchaseOrderModel, po_id)
+    sent = await async_client.put(
+        f"/api/v1/purchase-orders/{po_id}/send",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert sent.status_code == 200, sent.text
+    await db_session.refresh(po, ["lines"])
     po_line_id = po.lines[0].id if po.lines else None
     
     # Try to receive 100 units (over-receipt)
     grn_response = await async_client.post(
-        "/api/v1/procurement/grn",
+        "/api/v1/grns",
         json={
             "purchase_order_id": str(po_id),
             "lines": [
@@ -380,10 +400,11 @@ async def test_grn_triggers_wo_resume_gap_9(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(seeded_materials["so_id"]),
-            "product_id": str(seeded_materials["fg_1"].id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
@@ -396,6 +417,7 @@ async def test_grn_triggers_wo_resume_gap_9(
     )
     
     wo = await db_session.get(WorkOrderModel, wo_id)
+    await db_session.refresh(wo)
     assert wo.status == WorkOrderStatus.MATERIAL_PENDING.value
     
     # Create PO for the shortage
@@ -407,7 +429,7 @@ async def test_grn_triggers_wo_resume_gap_9(
             "lines": [
                 {
                     "material_id": str(raw_material.id),
-                    "quantity": 100,
+                    "quantity": 200,
                     "unit_price": 10.0,
                 }
             ],
@@ -416,18 +438,24 @@ async def test_grn_triggers_wo_resume_gap_9(
     )
     po_id = uuid.UUID(po_response.json()["id"])
     po = await db_session.get(PurchaseOrderModel, po_id)
+    sent = await async_client.put(
+        f"/api/v1/purchase-orders/{po_id}/send",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert sent.status_code == 200, sent.text
+    await db_session.refresh(po, ["lines"])
     po_line_id = po.lines[0].id if po.lines else None
     
     # Receive all needed materials via GRN
     grn_response = await async_client.post(
-        "/api/v1/procurement/grn",
+        "/api/v1/grns",
         json={
             "purchase_order_id": str(po_id),
             "lines": [
                 {
                     "po_line_id": str(po_line_id),
                     "material_id": str(raw_material.id),
-                    "received_quantity": 100,
+                    "received_quantity": 200,
                 }
             ],
         },
@@ -435,20 +463,15 @@ async def test_grn_triggers_wo_resume_gap_9(
     )
     assert grn_response.status_code == 201
     
-    # Verify GRN accept/process endpoint to trigger workflow
-    grn_id = uuid.UUID(grn_response.json()["id"])
-    grn = await db_session.get(GoodsReceiptNoteModel, grn_id)
-    
-    if grn.status != "inspected":
-        # Post incoming QC pass to trigger on_goods_received (Gap #9)
-        qc_response = await async_client.post(
-            f"/api/v1/procurement/grn/{grn_id}/incoming-qc-pass",
-            headers={"Authorization": f"Bearer {admin_token}"},
-        )
-        assert qc_response.status_code in (200, 201)
-    
+    receipt_id = grn_response.json()["id"]
+    received = await async_client.put(
+        f"/api/v1/grns/{receipt_id}/receive-in-inventory",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert received.status_code == 200, received.text
+
     # Refresh WO to check status transition
-    await db_session.expire(wo)
+    db_session.expire(wo)
     wo = await db_session.get(WorkOrderModel, wo_id)
     
     # Verify WO transitioned to MATERIAL_RESERVED (Gap #9 verification)

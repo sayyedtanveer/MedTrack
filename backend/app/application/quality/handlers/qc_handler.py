@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import select
@@ -59,12 +60,49 @@ class QCHandler:
             WorkOrderModel.id == command.work_order_id,
             WorkOrderModel.tenant_id == command.tenant_id,
             WorkOrderModel.is_deleted.is_(False),
-        )
+        ).with_for_update()
         result = await self._session.execute(stmt)
         wo_model = result.scalar_one_or_none()
         
         if not wo_model:
             raise ValueError(f"Work Order {command.work_order_id} not found")
+
+        if wo_model.status == WorkOrderStatus.FG_RECEIVED.value:
+            previous = await self._session.scalar(
+                select(QualityInspectionModel).where(
+                    QualityInspectionModel.tenant_id == command.tenant_id,
+                    QualityInspectionModel.reference_type == "work_order",
+                    QualityInspectionModel.reference_id == command.work_order_id,
+                    QualityInspectionModel.result == InspectionResult.PASSED.value,
+                ).order_by(QualityInspectionModel.created_at.desc()).limit(1)
+            )
+            if previous is not None:
+                details = await self._session.scalars(
+                    select(InspectionDetailModel).where(
+                        InspectionDetailModel.tenant_id == command.tenant_id,
+                        InspectionDetailModel.inspection_id == previous.id,
+                    )
+                )
+                return QualityInspection(
+                    id=previous.id,
+                    tenant_id=previous.tenant_id,
+                    reference_type=previous.reference_type,
+                    reference_id=previous.reference_id,
+                    inspection_date=previous.inspection_date,
+                    inspector_id=previous.inspector_id,
+                    result=InspectionResult.PASSED,
+                    remarks=previous.remarks,
+                    details=[
+                        InspectionDetail(
+                            parameter=detail.parameter,
+                            measured_value=detail.measured_value,
+                            tolerance_min=detail.tolerance_min,
+                            tolerance_max=detail.tolerance_max,
+                            is_passed=detail.is_passed,
+                        )
+                        for detail in details
+                    ],
+                )
         
         # Validate WO is in QC_PENDING
         if wo_model.status != WorkOrderStatus.QC_PENDING.value:
@@ -142,7 +180,7 @@ class QCHandler:
             WorkOrderModel.tenant_id == command.tenant_id,
             WorkOrderModel.is_deleted.is_(False),
         )
-        result = await self._session.execute(stmt)
+        result = await self._session.execute(stmt.with_for_update())
         wo_model = result.scalar_one_or_none()
         
         if not wo_model:
@@ -224,7 +262,7 @@ class QCHandler:
             WorkOrderModel.tenant_id == command.tenant_id,
             WorkOrderModel.is_deleted.is_(False),
         )
-        result = await self._session.execute(stmt)
+        result = await self._session.execute(stmt.with_for_update())
         wo_model = result.scalar_one_or_none()
         
         if not wo_model:
@@ -240,9 +278,18 @@ class QCHandler:
         wo_model.status = WorkOrderStatus.REWORK.value
         wo_model.updated_at = datetime.now(timezone.utc)
         
-        # TODO: If additional material required, issue more stock
-        # This will be handled by Storekeeper flow (Phase 2)
-        
+        if reason := command.rework_reason.strip():
+            inspection = await self._session.scalar(
+                select(QualityInspectionModel).where(
+                    QualityInspectionModel.tenant_id == command.tenant_id,
+                    QualityInspectionModel.reference_type == "work_order",
+                    QualityInspectionModel.reference_id == wo_model.id,
+                    QualityInspectionModel.result == InspectionResult.FAILED.value,
+                ).order_by(QualityInspectionModel.created_at.desc()).limit(1)
+            )
+            if inspection is not None:
+                inspection.remarks = "\n".join(filter(None, (inspection.remarks, f"Rework instructions: {reason}")))
+
         await self._session.flush()
 
     async def scrap_batch(self, command: ScrapBatchCommand) -> None:
@@ -259,7 +306,7 @@ class QCHandler:
             WorkOrderModel.tenant_id == command.tenant_id,
             WorkOrderModel.is_deleted.is_(False),
         )
-        result = await self._session.execute(stmt)
+        result = await self._session.execute(stmt.with_for_update())
         wo_model = result.scalar_one_or_none()
         
         if not wo_model:
@@ -271,40 +318,33 @@ class QCHandler:
                 f"Cannot scrap: WO must be in QC_REJECTED, current: {wo_model.status}"
             )
         
-        # Transition WO to REJECTED
-        wo_model.status = WorkOrderStatus.REJECTED.value
-        wo_model.scrap_quantity = command.scrap_quantity
-        wo_model.updated_at = datetime.now(timezone.utc)
-        
-        # Inventory mutation: ISSUED → REJECTED
-        # Note: This rejects the issued materials, not the FG
-        # For simplicity, we're rejecting the scrap quantity from the product
-        await self._inventory.reject_stock(
-            tenant_id=command.tenant_id,
-            material_id=wo_model.product_id,
-            quantity=command.scrap_quantity,
-            work_order_id=command.work_order_id,
-            created_by=command.inspector_id,
-            reason="QC rejected - batch scrapped",
-        )
-        
-        # Release remaining unreserved raw materials (reserved > issued) - Req 18.3
-        # Materials that were reserved but not yet issued should be returned to available stock
-        await self._inventory.cancel_work_order_reservation(
-            tenant_id=command.tenant_id,
-            material_id=wo_model.product_id,
-            work_order_id=command.work_order_id,
-            unit_id=None,
-            created_by=command.inspector_id,
-            remarks=f"WO scrapped - releasing remaining unreserved materials",
-        )
-        
-        # Also release reservations for all BOM line materials
+        produced_quantity = Decimal(str(wo_model.produced_quantity or 0))
+        scrap_quantity = command.scrap_quantity if command.scrap_quantity is not None else produced_quantity
+        if not Decimal(0) <= scrap_quantity <= produced_quantity:
+            raise ValueError("Scrap quantity must be between zero and the produced quantity")
+        wo_model.scrap_quantity = scrap_quantity
+        if reason := command.scrap_reason.strip():
+            wo_model.notes = "\n".join(filter(None, (wo_model.notes, f"QC scrap: {reason}")))
+
+        # A batch rejected by QC has no finished-goods receipt. Only release
+        # unissued reservations for its input materials.
         from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderMaterialModel
         wo_materials_stmt = select(WorkOrderMaterialModel).where(
             WorkOrderMaterialModel.work_order_id == command.work_order_id,
         )
         wo_materials = (await self._session.execute(wo_materials_stmt)).scalars().all()
+        if scrap_quantity > 0:
+            from backend.app.application.manufacturing.services.inventory_service import InventoryService
+
+            inventory = self._inventory or InventoryService(self._session)
+            await inventory.reject_stock(
+                tenant_id=command.tenant_id,
+                material_id=wo_model.product_id,
+                quantity=scrap_quantity,
+                work_order_id=command.work_order_id,
+                created_by=command.inspector_id,
+                reason=command.scrap_reason,
+            )
         for wom in wo_materials:
             await self._inventory.cancel_work_order_reservation(
                 tenant_id=command.tenant_id,

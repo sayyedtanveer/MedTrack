@@ -1,3 +1,4 @@
+from tests.unit.procurement.factories import receipt, receipt_line
 """
 End-to-End tests for Phase 2 Procurement Pricing (Priority 2.1-2.6).
 
@@ -43,17 +44,17 @@ class TestSixLevelPricingE2E:
     async def setup(self, e2e_db_session: AsyncSession):
         """Setup test data."""
         # Create tenant and user
-        tenant = TenantModel(id=uuid4(), name="E2E Test Tenant", is_deleted=False)
+        tenant = TenantModel(slug="test-" + uuid4().hex, status="active", id=uuid4(), name="E2E Test Tenant", is_deleted=False)
         e2e_db_session.add(tenant)
         await e2e_db_session.flush()
 
-        user = UserModel(
+        user = UserModel(first_name="Test", last_name="User",
             id=uuid4(),
             tenant_id=tenant.id,
             email="e2e@test.com",
-            username="e2euser",
-            full_name="E2E User",
-            password_hash="hash",
+
+
+            hashed_password="hash",
             is_active=True,
             is_deleted=False,
         )
@@ -66,7 +67,7 @@ class TestSixLevelPricingE2E:
             tenant_id=tenant.id,
             code="MAT-E2E-001",
             name="E2E Test Material",
-            unit_id=uuid4(),
+            base_unit_id=uuid4(),
             is_deleted=False,
             created_by=user.id,
             updated_by=user.id,
@@ -78,9 +79,9 @@ class TestSixLevelPricingE2E:
         supplier = SupplierModel(
             id=uuid4(),
             tenant_id=tenant.id,
-            supplier_code="SUP-E2E-001",
-            supplier_name="E2E Supplier",
-            supplier_type="VENDOR",
+            code="SUP-E2E-001",
+            name="E2E Supplier",
+
             is_deleted=False,
             created_by=user.id,
             updated_by=user.id,
@@ -130,16 +131,16 @@ class TestSixLevelPricingE2E:
         # ──────────────────────────────────────────────────────────────────────────
         # STEP 2: Create Level 2 - Approved Quotation
         # ──────────────────────────────────────────────────────────────────────────
-        quotation = SupplierQuotationModel(
+        quotation = SupplierQuotationModel(quotation_number="QT-" + uuid4().hex[:12], quantity=100,
             id=uuid4(),
             tenant_id=tenant.id,
             supplier_id=supplier.id,
             material_id=material.id,
-            quoted_price=Decimal("55.00"),
+            unit_price=Decimal("55.00"),
             status="APPROVED",
             is_deleted=False,
-            created_by=user.id,
-            updated_by=user.id,
+
+
         )
         e2e_db_session.add(quotation)
         await e2e_db_session.flush()
@@ -147,7 +148,7 @@ class TestSixLevelPricingE2E:
         # ──────────────────────────────────────────────────────────────────────────
         # STEP 3: Create Levels 3 & 4 - GRN History
         # ──────────────────────────────────────────────────────────────────────────
-        grn = GoodsReceiptNoteModel(
+        grn = await receipt(e2e_db_session,
             id=uuid4(),
             tenant_id=tenant.id,
             supplier_id=supplier.id,
@@ -160,7 +161,7 @@ class TestSixLevelPricingE2E:
         e2e_db_session.add(grn)
         await e2e_db_session.flush()
 
-        grn_line = GRNLineModel(
+        grn_line = await receipt_line(e2e_db_session,
             id=uuid4(),
             tenant_id=tenant.id,
             grn_id=grn.id,
@@ -168,8 +169,8 @@ class TestSixLevelPricingE2E:
             received_quantity=Decimal("100"),
             unit_price=Decimal("60.00"),
             is_deleted=False,
-            created_by=user.id,
-            updated_by=user.id,
+
+
         )
         e2e_db_session.add(grn_line)
         await e2e_db_session.flush()
@@ -177,11 +178,11 @@ class TestSixLevelPricingE2E:
         # ──────────────────────────────────────────────────────────────────────────
         # STEP 4: Create Level 5 - Approved Standard Cost
         # ──────────────────────────────────────────────────────────────────────────
-        standard_cost = StandardCostRevisionModel(
+        standard_cost = StandardCostRevisionModel(requested_by=user.id, current_cost=0, reason="MANUAL_ADJUSTMENT",
             id=uuid4(),
             tenant_id=tenant.id,
             material_id=material.id,
-            standard_cost=Decimal("70.00"),
+            requested_cost=Decimal("70.00"),
             status="APPROVED",
             is_deleted=False,
             created_by=user.id,
@@ -282,16 +283,16 @@ class TestSixLevelPricingE2E:
         supplier = setup["supplier"]
 
         # Only create Level 2 (quotation), no Level 1 agreement
-        quotation = SupplierQuotationModel(
+        quotation = SupplierQuotationModel(quotation_number="QT-" + uuid4().hex[:12], quantity=100,
             id=uuid4(),
             tenant_id=tenant.id,
             supplier_id=supplier.id,
             material_id=material.id,
-            quoted_price=Decimal("55.00"),
+            unit_price=Decimal("55.00"),
             status="APPROVED",
             is_deleted=False,
-            created_by=user.id,
-            updated_by=user.id,
+
+
         )
         e2e_db_session.add(quotation)
         await e2e_db_session.flush()
@@ -337,12 +338,12 @@ class TestSixLevelPricingE2E:
                 tenant_id=tenant.id,
                 material_id=material.id,
                 supplier_id=supplier.id,
-                original_suggested_price=Decimal("100.00"),
+                suggested_price=Decimal("100.00"),
                 override_price=Decimal(100 - (i * 5)),  # 100, 95, 90
                 override_reason=f"Override {i}",
-                override_source="MANUAL",
-                overridden_by=user.id,
-                created_at=now - timedelta(days=i),
+                pricing_source="MANUAL",
+                override_by=user.id,
+                created_at=now - timedelta(days=2-i),
                 is_deleted=False,
             )
             e2e_db_session.add(record_model)
@@ -380,17 +381,17 @@ class TestSixLevelPricingE2E:
         supplier1 = setup["supplier"]
 
         # Create second tenant with its own data
-        tenant2 = TenantModel(id=uuid4(), name="Tenant 2", is_deleted=False)
+        tenant2 = TenantModel(slug="test-" + uuid4().hex, status="active", id=uuid4(), name="Tenant 2", is_deleted=False)
         e2e_db_session.add(tenant2)
         await e2e_db_session.flush()
 
-        user2 = UserModel(
+        user2 = UserModel(first_name="Test", last_name="User",
             id=uuid4(),
             tenant_id=tenant2.id,
             email="user2@test.com",
-            username="user2",
-            full_name="User 2",
-            password_hash="hash",
+
+
+            hashed_password="hash",
             is_active=True,
             is_deleted=False,
         )

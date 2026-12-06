@@ -28,11 +28,10 @@ from backend.app.infrastructure.persistence.models.purchase_order_model import (
 )
 from backend.app.infrastructure.persistence.models.supplier_model import SupplierModel
 from backend.app.infrastructure.persistence.models.material_model import MaterialModel
-from backend.app.infrastructure.persistence.models.goods_receipt_note_model import (
+from backend.app.infrastructure.persistence.models.grn_model import (
     GoodsReceiptNoteModel,
     GRNLineModel,
 )
-from backend.app.infrastructure.persistence.models.inventory_model import InventoryModel
 from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderModel
 from backend.app.infrastructure.persistence.models.bom_model import BOMModel, BOMLineModel
 from backend.app.infrastructure.persistence.models.user_model import UserModel

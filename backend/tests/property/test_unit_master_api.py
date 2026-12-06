@@ -23,28 +23,6 @@ import pytest
 from hypothesis import given, settings, HealthCheck, assume
 from hypothesis import strategies as st
 
-from backend.app.config import settings as app_settings
-from backend.app.infrastructure.security.jwt_handler import JWTHandler
-
-# ─── JWT helper ──────────────────────────────────────────────────────────────
-
-_jwt = JWTHandler(
-    secret_key=app_settings.jwt_secret_key,
-    algorithm=app_settings.jwt_algorithm,
-    expiry_minutes=app_settings.jwt_expiry_minutes,
-)
-
-
-def _admin_headers(tenant_id: uuid.UUID) -> dict[str, str]:
-    """Generate admin-role JWT headers for a given tenant."""
-    token = _jwt.create_access_token(
-        user_id=str(uuid.uuid4()),
-        tenant_id=str(tenant_id),
-        role="admin",
-    )
-    return {"Authorization": f"Bearer {token}", "X-Tenant-ID": str(tenant_id)}
-
-
 # ─── Mock builders ────────────────────────────────────────────────────────────
 
 def _make_unit_entity(unit_id: uuid.UUID, tenant_id: uuid.UUID) -> Any:
@@ -81,14 +59,16 @@ class TestUnitDeleteReferenceIntegrity:
         self,
         n: int,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 1A: DELETE a unit that has N > 0 references always returns 409.
 
         **Validates: Requirements 5.1, 5.2**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         unit_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         unit_mock = _make_unit_entity(unit_id, tenant_id)
 
         # Split N references between material and BOM counts (at least 1 total)
@@ -125,14 +105,16 @@ class TestUnitDeleteReferenceIntegrity:
         self,
         n: int,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 1B: DELETE a unit with 0 references returns 204 No Content.
 
         **Validates: Requirements 5.1**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         unit_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         unit_mock = _make_unit_entity(unit_id, tenant_id)
 
         with (
@@ -185,14 +167,16 @@ class TestUnitCodeImmutability:
         self,
         code_value: str,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Property 8: Any PUT body with a "code" key returns HTTP 422.
 
         **Validates: Requirements 5.4**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         unit_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         unit_mock = _make_unit_entity(unit_id, tenant_id)
 
         # The route rejects "code" before touching the repository,
@@ -227,14 +211,16 @@ class TestUnitCodeImmutability:
         self,
         code_value: str,
         async_client,
+        test_tenant_id,
+        token_headers,
     ):
         """Complementary check: PUT without "code" does NOT return 422 due to immutability.
 
         **Validates: Requirements 5.4**
         """
-        tenant_id = uuid.uuid4()
+        tenant_id = test_tenant_id
         unit_id = uuid.uuid4()
-        headers = _admin_headers(tenant_id)
+        headers = token_headers
         unit_mock = _make_unit_entity(unit_id, tenant_id)
 
         with (

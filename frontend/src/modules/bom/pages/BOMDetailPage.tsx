@@ -227,7 +227,7 @@ export default function BOMDetailPage() {
             setSelectedProduct({ product, isTemplate: false })
             setCreationStep("select-version")
           }
-        } catch (error) {
+        } catch {
           toast.error("Failed to load product from URL parameters")
         }
       }

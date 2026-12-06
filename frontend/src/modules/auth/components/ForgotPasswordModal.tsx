@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { isAxiosError } from "axios"
 import { useMutation } from "@tanstack/react-query"
 import {
   Dialog,
@@ -16,17 +17,18 @@ interface ForgotPasswordModalProps {
   isOpen: boolean
   onClose: () => void
   workspaceSlug?: string
+  emailResetToken?: string
 }
 
 type Step = "request" | "reset" | "success"
 
 
 
-export default function ForgotPasswordModal({ isOpen, onClose, workspaceSlug }: ForgotPasswordModalProps) {
+export default function ForgotPasswordModal({ isOpen, onClose, workspaceSlug, emailResetToken }: ForgotPasswordModalProps) {
   const [step, setStep] = useState<Step>("request")
+  const displayedStep = emailResetToken && step === "request" ? "reset" : step
   const [email, setEmail] = useState("")
   const [resetWorkspace, setResetWorkspace] = useState<string | null>(null)
-  const [resetToken, setResetToken] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [message, setMessage] = useState("")
@@ -41,25 +43,15 @@ export default function ForgotPasswordModal({ isOpen, onClose, workspaceSlug }: 
       try {
         const response = await apiClient.post("/forgot-password/request", body)
         return response.data
-      } catch (err: any) {
-        throw new Error(extractErrorMessage(err))
+      } catch (err) {
+        if (isAxiosError(err)) throw new Error(extractErrorMessage(err))
+        throw err
       }
     },
     onSuccess: (data) => {
-      if (data.reset_token) {
-        // Development mode - token is provided
-        setMessage("Development reset token generated and filled automatically")
-        setResetToken(data.reset_token)
-        setStep("reset")
-      } else {
-        // Production mode - token sent via email
-        setMessage(data.message || "Check your email for password reset instructions")
-        setTimeout(() => {
-          handleClose()
-        }, 2000)
-      }
+      setMessage(data.message || "Check your email for password reset instructions.")
     },
-    onError: (error: any) => {
+    onError: (error) => {
       setError(error.message || "Failed to request password reset")
     },
   })
@@ -73,18 +65,19 @@ export default function ForgotPasswordModal({ isOpen, onClose, workspaceSlug }: 
       if (newPassword.length < 8) {
         throw new Error("Password must be at least 8 characters")
       }
-      if (!resetToken.trim()) {
+      if (!emailResetToken?.trim()) {
         throw new Error("Reset token is missing. Please request a new password reset link.")
       }
 
       try {
         const response = await apiClient.post("/forgot-password/reset", {
-          token: resetToken,
+          token: emailResetToken,
           new_password: newPassword,
         })
         return response.data
-      } catch (err: any) {
-        throw new Error(extractErrorMessage(err))
+      } catch (err) {
+        if (isAxiosError(err)) throw new Error(extractErrorMessage(err))
+        throw err
       }
     },
     onSuccess: (data) => {
@@ -94,7 +87,7 @@ export default function ForgotPasswordModal({ isOpen, onClose, workspaceSlug }: 
         handleClose()
       }, 2000)
     },
-    onError: (error: any) => {
+    onError: (error) => {
       setError(error.message || "Failed to reset password")
     },
   })
@@ -103,7 +96,6 @@ export default function ForgotPasswordModal({ isOpen, onClose, workspaceSlug }: 
     setStep("request")
     setEmail("")
     setResetWorkspace(null)
-    setResetToken("")
     setNewPassword("")
     setConfirmPassword("")
     setMessage("")
@@ -137,7 +129,7 @@ export default function ForgotPasswordModal({ isOpen, onClose, workspaceSlug }: 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-[400px]">
-        {step === "request" && (
+        {displayedStep === "request" && (
           <>
             <DialogHeader>
               <DialogTitle>Reset Your Password</DialogTitle>
@@ -191,7 +183,7 @@ export default function ForgotPasswordModal({ isOpen, onClose, workspaceSlug }: 
           </>
         )}
 
-        {step === "reset" && (
+        {displayedStep === "reset" && (
           <>
             <DialogHeader>
               <DialogTitle>Enter New Password</DialogTitle>
@@ -245,7 +237,7 @@ export default function ForgotPasswordModal({ isOpen, onClose, workspaceSlug }: 
           </>
         )}
 
-        {step === "success" && (
+        {displayedStep === "success" && (
           <>
             <DialogHeader>
               <DialogTitle>Success!</DialogTitle>

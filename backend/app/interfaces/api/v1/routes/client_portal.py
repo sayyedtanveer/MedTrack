@@ -159,6 +159,8 @@ async def client_order_create(
             lines_input=lines,
             delivery_date=body.delivery_date,
             notes=body.notes,
+            document_revision_ids=body.document_revision_ids,
+            die_ids=body.die_ids,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -430,3 +432,33 @@ async def client_support_contact(
     session: AsyncSession = Depends(_get_db_session),
 ):
     return await _service(request, session).submit_support_request(tenant_id, client_id, user_id, body.subject, body.message)
+
+
+@router.get("/resources/documents")
+async def client_resource_documents(
+    request: Request,
+    q: str = Query("", max_length=255),
+    offset: int = Query(0, ge=0),
+    tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    client_id: uuid.UUID = Depends(require_client_id),
+    session: AsyncSession = Depends(_get_db_session),
+):
+    from backend.app.application.sales.services.sales_order_resources_service import (
+        SalesOrderResourcesService,
+    )
+    return await SalesOrderResourcesService(session).search_documents(tenant_id, q, offset)
+
+
+@router.get("/resources/dies")
+async def client_resource_dies(
+    request: Request,
+    q: str = Query("", max_length=255),
+    offset: int = Query(0, ge=0),
+    tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    client_id: uuid.UUID = Depends(require_client_id),
+    session: AsyncSession = Depends(_get_db_session),
+):
+    from backend.app.application.sales.services.sales_order_resources_service import (
+        SalesOrderResourcesService,
+    )
+    return await SalesOrderResourcesService(session).search_dies(tenant_id, q, offset)

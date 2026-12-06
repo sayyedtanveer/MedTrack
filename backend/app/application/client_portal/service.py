@@ -12,7 +12,13 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.application.finance.notification_service import NotificationService
+from backend.app.config import settings
+from backend.app.infrastructure.external.email_service import send_password_reset_link
 from backend.app.application.rbac.service import role_has_permission
+from backend.app.application.sales.services.sales_order_resources_service import (
+    SalesOrderResourcesService,
+)
+from backend.app.infrastructure.persistence.models.delivery_model import DeliveryOrderModel
 from backend.app.infrastructure.persistence.models.finance_models import InvoiceModel, NotificationModel
 from backend.app.infrastructure.persistence.models.item_template_model import ItemTemplateModel
 from backend.app.infrastructure.persistence.models.item_variant_model import ItemVariantModel
@@ -26,6 +32,7 @@ from backend.app.infrastructure.persistence.models.sales_models import (
     SalesOrderModel,
 )
 from backend.app.infrastructure.persistence.models.unit_of_measure_model import UnitOfMeasureModel
+from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderModel
 from backend.app.infrastructure.persistence.models.user_model import (
     ClientNotificationSettingsModel,
     PasswordResetTokenModel,
@@ -51,12 +58,19 @@ STATUS_SEQUENCE = {
     "APPROVED": 2,
     "CONFIRMED": 3,
     "PROCESSING": 3,
+    "WORK_ORDER_CREATED": 4,
     "PRODUCTION": 4,
     "READY": 6,
+    "READY_FOR_DISPATCH": 6,
     "SHIPPED": 7,
     "DELIVERED": 8,
+    "INVOICED": 8,
+    "PAYMENT_RECEIVED": 9,
     "COMPLETED": 9,
 }
+INACTIVE_ORDER_STATUSES = (
+    "REJECTED", "CANCELLED", "DELIVERED", "INVOICED", "PAYMENT_RECEIVED", "COMPLETED",
+)
 
 
 def _utc_now() -> datetime:
@@ -184,9 +198,9 @@ class ClientPortalService:
     async def request_password_reset(self, email: str, tenant_id: uuid.UUID) -> dict[str, Any]:
         user = await self._get_client_user_by_email(email=email, tenant_id=tenant_id)
         response: dict[str, Any] = {
-            "message": "If an active client account exists, reset instructions have been generated.",
+            "message": "If the account is eligible, check your email for a password reset link.",
         }
-        if not user:
+        if not user or not user.is_active or not user.client_id:
             return response
 
         await self._expire_active_reset_tokens(user.id)
@@ -200,18 +214,13 @@ class ClientPortalService:
         self.session.add(token_model)
         await self.session.commit()
 
-        if self.email_service and getattr(self.email_service, "send_email", None):
-            await self.email_service.send_email(
-                to=user.email,
-                subject="MedTrack client portal password reset",
-                body=(
-                    "Use this reset token in the client portal password reset form: "
-                    f"{token}"
-                ),
-            )
-
-        if self.environment.lower() != "production":
-            response["reset_token"] = token
+        await send_password_reset_link(
+            self.email_service,
+            recipient=user.email,
+            frontend_url=settings.frontend_url,
+            login_path="/client/login",
+            token=token,
+        )
         return response
 
     async def reset_password(self, token: str, new_password: str) -> dict[str, str]:
@@ -220,7 +229,8 @@ class ClientPortalService:
             raise ValueError("Reset token is invalid or expired")
 
         user = await self.session.get(UserModel, token_row.user_id)
-        if user is None or str(user.role).lower() != "client":
+        if (user is None or user.tenant_id != token_row.tenant_id or user.is_deleted
+            or not user.is_active or not user.client_id or str(user.role).lower() != "client"):
             raise ValueError("Reset token does not belong to a valid client user")
 
         user.hashed_password = self.password_hasher.hash(new_password)
@@ -244,7 +254,7 @@ class ClientPortalService:
                 SalesOrderModel.tenant_id == tenant_id,
                 SalesOrderModel.client_id == client_id,
                 SalesOrderModel.is_deleted.is_(False),
-                SalesOrderModel.status.not_in(["DELIVERED", "CANCELLED"]),
+                SalesOrderModel.status.not_in(INACTIVE_ORDER_STATUSES),
             )
         )
         total_spent = await self.session.scalar(
@@ -299,20 +309,47 @@ class ClientPortalService:
 
     async def get_order(self, tenant_id: uuid.UUID, client_id: uuid.UUID, order_id: uuid.UUID) -> dict[str, Any]:
         order = await self._get_client_order(tenant_id, client_id, order_id)
-        return await self._serialize_order(order, include_lines=True)
+        result = await self._serialize_order(order, include_lines=True)
+        result["timeline"] = await self._order_timeline(order)
+        return result
 
     async def get_order_tracking(self, tenant_id: uuid.UUID, client_id: uuid.UUID, order_id: uuid.UUID) -> dict[str, Any]:
         order = await self._get_client_order(tenant_id, client_id, order_id)
+        delivery = await self.session.scalar(
+            select(DeliveryOrderModel)
+            .where(
+                DeliveryOrderModel.tenant_id == tenant_id,
+                DeliveryOrderModel.sales_order_id == order.id,
+                DeliveryOrderModel.is_deleted.is_(False),
+            )
+            .order_by(DeliveryOrderModel.created_at.desc())
+            .limit(1)
+        )
+        shipping_status = delivery.status if delivery else order.status
+        tracking_ref = (
+            f"{delivery.carrier.upper()} - {delivery.tracking_number}"
+            if delivery and delivery.carrier and delivery.tracking_number
+            else (delivery.tracking_number or delivery.delivery_number if delivery else None)
+        )
         return {
             "order_id": str(order.id),
             "order_number": order.order_number,
             "current_status": order.status,
-            "timeline": self._build_timeline(order.status),
+            "timeline": await self._order_timeline(order),
             "tracking": {
                 "estimated_delivery_date": order.delivery_date,
-                "shipping_status": order.status,
-                "tracking_reference": None,
-                "tracking_notes": "Shipment references are assigned when logistics dispatches the order.",
+                "shipping_status": shipping_status,
+                "tracking_reference": tracking_ref,
+                "carrier": delivery.carrier if delivery else None,
+                "tracking_number": delivery.tracking_number if delivery else None,
+                "delivery_number": delivery.delivery_number if delivery else None,
+                "shipped_at": delivery.shipped_at.isoformat() if delivery and delivery.shipped_at else None,
+                "delivered_at": delivery.delivered_at.isoformat() if delivery and delivery.delivered_at else None,
+                "tracking_notes": (
+                    f"Dispatched via {delivery.carrier} (Ref: {delivery.tracking_number})"
+                    if delivery and delivery.carrier and delivery.tracking_number
+                    else "Shipment references are assigned when logistics dispatches the order."
+                ),
             },
         }
 
@@ -324,6 +361,8 @@ class ClientPortalService:
         lines_input: list[dict[str, Any]],
         delivery_date: Optional[date] = None,
         notes: Optional[str] = None,
+        document_revision_ids: Optional[list[uuid.UUID]] = None,
+        die_ids: Optional[list[uuid.UUID]] = None,
     ) -> dict[str, Any]:
         if not lines_input:
             raise ValueError("Order must contain at least one line")
@@ -366,6 +405,7 @@ class ClientPortalService:
                         product_id=raw_line["product_id"],
                         product_type=raw_line["product_type"],
                         price_date=order_date,
+                        input_price=raw_line.get("unit_price"),
                     )
                 )
             )
@@ -398,6 +438,18 @@ class ClientPortalService:
         order.tax_amount = tax_total
         order.grand_total = subtotal + tax_total
 
+        # Attach linked Docs & Design and Dies if provided
+        if document_revision_ids or die_ids:
+            resources_service = SalesOrderResourcesService(self.session)
+            await resources_service.attach(
+                tenant_id=tenant_id,
+                actor_id=user_id,
+                sales_order_id=order.id,
+                revision_ids=document_revision_ids or [],
+                die_ids=die_ids or [],
+                document_permission_confirmed=True,
+            )
+
         client = await self._get_client(tenant_id, client_id)
         credit = self._serialize_credit(client)
         projected_usage = credit["credit_used"] + _money(order.grand_total)
@@ -422,7 +474,7 @@ class ClientPortalService:
                 reference_id=order_id,
             )
         except Exception:
-            await self.session.rollback()
+            pass
 
         created_order = await self._get_client_order(tenant_id, client_id, order_id)
         result = await self._serialize_order(created_order, include_lines=True)
@@ -466,6 +518,32 @@ class ClientPortalService:
             key = (price_line.product_id, product_type)
             if key in seen:
                 continue
+
+            # Skip semi-finished materials or variants — clients only order finished goods.
+            if product_type == "finished_product":
+                mat_type = await self.session.scalar(
+                    select(MaterialModel.material_type).where(
+                        MaterialModel.id == price_line.product_id,
+                        MaterialModel.tenant_id == tenant_id,
+                        MaterialModel.is_deleted.is_(False),
+                    )
+                )
+                if mat_type == "semi_finished":
+                    continue
+            elif product_type in ("variant", "finished_product"):
+                # Also verify if the variant is linked to a semi-finished material
+                variant_mat_type = await self.session.scalar(
+                    select(MaterialModel.material_type)
+                    .join(ItemVariantModel, ItemVariantModel.material_id == MaterialModel.id)
+                    .where(
+                        ItemVariantModel.id == price_line.product_id,
+                        ItemVariantModel.tenant_id == tenant_id,
+                        ItemVariantModel.is_deleted.is_(False),
+                    )
+                )
+                if variant_mat_type == "semi_finished":
+                    continue
+
             seen.add(key)
 
             product = await self._resolve_catalog_product(
@@ -495,6 +573,64 @@ class ClientPortalService:
                     "price_list_id": str(price_list.id),
                     "price_list_name": price_list.name,
                     "availability": await self._estimate_availability(tenant_id, price_line.product_id, Decimal("1")),
+                    "is_orderable": product["uom_id"] is not None,
+                }
+            )
+
+        # Also include active finished product variants for the tenant in the catalog
+        # Filter out variants linked to semi-finished materials or templates
+        variant_rows = (
+            await self.session.execute(
+                select(ItemVariantModel)
+                .outerjoin(MaterialModel, ItemVariantModel.material_id == MaterialModel.id)
+                .where(
+                    ItemVariantModel.tenant_id == tenant_id,
+                    ItemVariantModel.is_active.is_(True),
+                    ItemVariantModel.is_deleted.is_(False),
+                    or_(
+                        MaterialModel.material_type.is_(None),
+                        MaterialModel.material_type != "semi_finished",
+                    ),
+                )
+                .order_by(ItemVariantModel.name.asc())
+            )
+        ).scalars().all()
+
+        for variant in variant_rows:
+            key = (variant.id, "variant")
+            if key in seen:
+                continue
+            seen.add(key)
+
+            product = await self._resolve_catalog_product(
+                tenant_id=tenant_id,
+                product_id=variant.id,
+                product_type="variant",
+            )
+            if product is None:
+                continue
+
+            searchable = " ".join(
+                str(value or "")
+                for value in (
+                    product["product_name"],
+                    product["product_code"],
+                    product["uom_code"],
+                    product["product_type"],
+                )
+            ).lower()
+            if query and query not in searchable:
+                continue
+
+            variant_price = variant.selling_price if variant.selling_price is not None else Decimal("0.00")
+
+            catalog.append(
+                {
+                    **product,
+                    "unit_price": _money(variant_price),
+                    "price_list_id": "standard",
+                    "price_list_name": "Standard Catalog",
+                    "availability": await self._estimate_availability(tenant_id, variant.id, Decimal("1")),
                     "is_orderable": product["uom_id"] is not None,
                 }
             )
@@ -529,13 +665,14 @@ class ClientPortalService:
         if not requested_lines:
             raise ValueError("Cannot reorder an order with no lines")
 
+        order_date = date.today()
         order = SalesOrderModel(
             id=uuid.uuid4(),
             tenant_id=tenant_id,
             client_id=client_id,
             order_number=await self._next_order_number(tenant_id),
-            order_date=date.today().isoformat(),
-            delivery_date=(date.today() + timedelta(days=7)).isoformat(),
+            order_date=order_date.isoformat(),
+            delivery_date=(order_date + timedelta(days=7)).isoformat(),
             status="DRAFT",
             payment_status="PENDING",
             subtotal=0,
@@ -544,6 +681,7 @@ class ClientPortalService:
             grand_total=0,
             notes=notes or f"Reorder created from {source_order.order_number}",
             created_by="client-portal",
+            lines=[],
             is_active=True,
             is_deleted=False,
         )
@@ -594,7 +732,7 @@ class ClientPortalService:
                 backorder_quantity=0,
                 status="PENDING",
             )
-            self.session.add(line)
+            order.lines.append(line)
             availability.append(await self._estimate_availability(tenant_id, line.product_id, quantity))
 
         order.subtotal = subtotal
@@ -621,7 +759,7 @@ class ClientPortalService:
         order_id: uuid.UUID,
     ) -> dict[str, str]:
         order = await self._get_client_order(tenant_id, client_id, order_id)
-        if order.status in {"DELIVERED", "CANCELLED"}:
+        if order.status in INACTIVE_ORDER_STATUSES:
             raise ValueError("This order can no longer be cancelled")
 
         order.notes = ((order.notes or "").strip() + "\nClient requested cancellation on " + date.today().isoformat()).strip()
@@ -827,7 +965,10 @@ class ClientPortalService:
                 NotificationModel.is_read.is_(False),
             )
         )
-        query = query.order_by(NotificationModel.sent_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        sort_col = getattr(NotificationModel, "created_at", getattr(NotificationModel, "sent_at", None))
+        if sort_col is not None:
+            query = query.order_by(sort_col.desc())
+        query = query.offset((page - 1) * page_size).limit(page_size)
         result = await self.session.execute(query)
         items = [self._serialize_notification(n) for n in result.scalars().all()]
         return {
@@ -946,9 +1087,24 @@ class ClientPortalService:
             query = query.where(SalesOrderModel.order_number.ilike(f"%{search.strip()}%"))
 
         total = await self.session.scalar(select(func.count()).select_from(query.subquery()))
-        query = query.order_by(SalesOrderModel.order_date.desc()).offset((page - 1) * page_size).limit(page_size)
+        query = query.order_by(SalesOrderModel.order_date.desc(), SalesOrderModel.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
         result = await self.session.execute(query)
-        items = [await self._serialize_order(row, include_lines=False) for row in result.scalars().all()]
+        orders = result.scalars().all()
+
+        # Batch-load resources for all orders in one query to avoid N+1
+        if orders:
+            tenant_id_for_resources = orders[0].tenant_id
+            order_ids = [o.id for o in orders]
+            docs_by_order, dies_by_order = await SalesOrderResourcesService(self.session).get_for_orders(
+                tenant_id_for_resources, order_ids
+            )
+        else:
+            docs_by_order, dies_by_order = {}, {}
+
+        items = [
+            await self._serialize_order(row, include_lines=False, docs_by_order=docs_by_order, dies_by_order=dies_by_order)
+            for row in orders
+        ]
         return {
             "items": items,
             "total": int(total or 0),
@@ -957,13 +1113,40 @@ class ClientPortalService:
             "pages": ((int(total or 0) + page_size - 1) // page_size) if total else 0,
         }
 
-    async def _serialize_order(self, order: SalesOrderModel, include_lines: bool) -> dict[str, Any]:
+    async def _serialize_order(
+        self,
+        order: SalesOrderModel,
+        include_lines: bool,
+        docs_by_order: dict | None = None,
+        dies_by_order: dict | None = None,
+    ) -> dict[str, Any]:
         lines = []
         availability = []
         for line in order.lines or []:
             line_payload = await self._serialize_order_line(order.tenant_id, line)
             lines.append(line_payload)
             availability.append(line_payload["availability"])
+
+        if docs_by_order is None or dies_by_order is None:
+            docs_by_order, dies_by_order = await SalesOrderResourcesService(self.session).get_for_orders(order.tenant_id, [order.id])
+
+        delivery = await self.session.scalar(
+            select(DeliveryOrderModel)
+            .where(
+                DeliveryOrderModel.tenant_id == order.tenant_id,
+                DeliveryOrderModel.sales_order_id == order.id,
+                DeliveryOrderModel.is_deleted.is_(False),
+            )
+            .order_by(DeliveryOrderModel.created_at.desc())
+            .limit(1)
+        )
+        shipping_status = delivery.status if delivery else order.status
+        tracking_ref = (
+            f"{delivery.carrier.upper()} - {delivery.tracking_number}"
+            if delivery and delivery.carrier and delivery.tracking_number
+            else (delivery.tracking_number or delivery.delivery_number if delivery else None)
+        )
+
         return {
             "id": str(order.id),
             "order_number": order.order_number,
@@ -971,6 +1154,7 @@ class ClientPortalService:
             "order_date": order.order_date,
             "delivery_date": order.delivery_date,
             "status": order.status,
+            "can_request_cancellation": order.status not in INACTIVE_ORDER_STATUSES,
             "payment_status": order.payment_status,
             "subtotal": _money(order.subtotal),
             "discount_amount": _money(order.discount_amount),
@@ -987,10 +1171,17 @@ class ClientPortalService:
             "timeline": self._build_timeline(order.status),
             "lines": lines if include_lines else [],
             "line_count": len(order.lines or []),
+            "documents": docs_by_order.get(order.id, []),
+            "dies": dies_by_order.get(order.id, []),
             "tracking": {
                 "estimated_delivery_date": order.delivery_date,
-                "shipping_status": order.status,
-                "tracking_reference": None,
+                "shipping_status": shipping_status,
+                "tracking_reference": tracking_ref,
+                "carrier": delivery.carrier if delivery else None,
+                "tracking_number": delivery.tracking_number if delivery else None,
+                "delivery_number": delivery.delivery_number if delivery else None,
+                "shipped_at": delivery.shipped_at.isoformat() if delivery and delivery.shipped_at else None,
+                "delivered_at": delivery.delivered_at.isoformat() if delivery and delivery.delivered_at else None,
             },
             "availability": availability if include_lines else [],
         }
@@ -998,6 +1189,11 @@ class ClientPortalService:
     async def _serialize_order_line(self, tenant_id: uuid.UUID, line: SalesOrderLineModel) -> dict[str, Any]:
         product_name, product_code = await self._resolve_product_name(tenant_id, line.product_id)
         availability = await self._estimate_availability(tenant_id, line.product_id, Decimal(str(line.quantity)))
+        fulfillment_status = line.line_status or line.status
+        if line.status == "SHIPPED" or (line.shipped_quantity or 0) >= line.quantity > 0:
+            fulfillment_status = "SHIPPED"
+        elif fulfillment_status == "PENDING":
+            fulfillment_status = line.status
         return {
             "id": str(line.id),
             "product_id": str(line.product_id),
@@ -1013,7 +1209,7 @@ class ClientPortalService:
             "allocated_quantity": _money(line.allocated_quantity),
             "shipped_quantity": _money(line.shipped_quantity),
             "backorder_quantity": _money(line.backorder_quantity),
-            "status": line.status,
+            "status": fulfillment_status,
             "availability": availability,
         }
 
@@ -1103,13 +1299,13 @@ class ClientPortalService:
     def _serialize_notification(self, notification: NotificationModel) -> dict[str, Any]:
         return {
             "id": str(notification.id),
-            "type": notification.type,
+            "type": getattr(notification, "notification_type", getattr(notification, "type", "GENERAL")),
             "title": notification.title,
             "message": notification.message,
             "reference_type": notification.reference_type,
             "reference_id": str(notification.reference_id) if notification.reference_id else None,
             "is_read": notification.is_read,
-            "sent_at": notification.sent_at.isoformat(),
+            "sent_at": (getattr(notification, "created_at", None) or getattr(notification, "sent_at", _utc_now())).isoformat(),
         }
 
     def _serialize_notification_settings(self, settings: ClientNotificationSettingsModel) -> dict[str, Any]:
@@ -1147,6 +1343,7 @@ class ClientPortalService:
         product_id: uuid.UUID,
         product_type: str,
         price_date: date,
+        input_price: Optional[Decimal] = None,
     ) -> Decimal:
         del client_id  # Reserved for future client-specific price list rules.
         unit_price = await self.session.scalar(
@@ -1164,11 +1361,61 @@ class ClientPortalService:
             .order_by(PriceListModel.is_default.desc(), PriceListModel.valid_from.desc())
             .limit(1)
         )
-        if unit_price is None:
-            raise ValueError(f"No active price found for product {product_id}")
-        return Decimal(str(unit_price))
+        if unit_price is not None:
+            return Decimal(str(unit_price))
 
-    def _build_timeline(self, current_status: str) -> list[dict[str, str]]:
+        # Fallback 1: variant selling_price
+        if product_type in ("variant", "finished_product"):
+            variant_price = await self.session.scalar(
+                select(ItemVariantModel.selling_price).where(
+                    ItemVariantModel.id == product_id,
+                    ItemVariantModel.tenant_id == tenant_id,
+                    ItemVariantModel.is_deleted.is_(False),
+                )
+            )
+            if variant_price is not None and Decimal(str(variant_price)) > 0:
+                return Decimal(str(variant_price))
+
+        # Fallback 2: caller-provided input_price
+        if input_price is not None:
+            try:
+                dec_val = Decimal(str(input_price))
+                if dec_val >= 0:
+                    return dec_val
+            except Exception:
+                pass
+
+        # Fallback 3: material current_cost
+        mat_cost = await self.session.scalar(
+            select(MaterialModel.current_cost).where(
+                MaterialModel.id == product_id,
+                MaterialModel.tenant_id == tenant_id,
+                MaterialModel.is_deleted.is_(False),
+            )
+        )
+        if mat_cost is not None and Decimal(str(mat_cost)) > 0:
+            return Decimal(str(mat_cost))
+
+        return Decimal("0.00")
+
+    async def _order_timeline(self, order: SalesOrderModel) -> list[dict[str, str]]:
+        qc_passed = False
+        if _status_rank(order.status) == STATUS_SEQUENCE["PRODUCTION"]:
+            statuses = (await self.session.execute(
+                select(WorkOrderModel.status).where(
+                    WorkOrderModel.tenant_id == order.tenant_id,
+                    WorkOrderModel.sales_order_id == order.id,
+                    WorkOrderModel.is_deleted.is_(False),
+                    WorkOrderModel.status != "CANCELLED",
+                )
+            )).scalars().all()
+            qc_passed = bool(statuses) and all(
+                status in {"QC_APPROVED", "FG_RECEIVED", "COMPLETED", "CLOSED"}
+                for status in statuses
+            )
+        return self._build_timeline(order.status, qc_passed=qc_passed)
+
+    def _build_timeline(self, current_status: str, *, qc_passed: bool = False) -> list[dict[str, str]]:
         status = str(current_status or "").upper()
         if status == "CANCELLED":
             return [
@@ -1185,10 +1432,10 @@ class ClientPortalService:
         timeline = []
         for index, step in enumerate(ORDER_TIMELINE):
             step_rank = 5 if step == "QC" else STATUS_SEQUENCE.get(step, index)
-            if rank > step_rank:
+            if rank > step_rank or (qc_passed and step in {"PRODUCTION", "QC"}):
                 state = "completed"
             elif rank == step_rank:
-                state = "current"
+                state = "completed" if status == "COMPLETED" else "current"
             else:
                 state = "upcoming"
             timeline.append({"label": step.replace("_", " ").title(), "status": state})
@@ -1259,6 +1506,13 @@ class ClientPortalService:
                         ItemTemplateModel.tenant_id == tenant_id,
                         ItemTemplateModel.is_deleted.is_(False),
                     )
+                )
+            if uom_id is None:
+                uom_id = await self.session.scalar(
+                    select(UnitOfMeasureModel.id).where(
+                        UnitOfMeasureModel.tenant_id == tenant_id,
+                        UnitOfMeasureModel.is_deleted.is_(False),
+                    ).limit(1)
                 )
             uom = await self._resolve_uom(tenant_id, uom_id)
             return {
@@ -1507,15 +1761,18 @@ class ClientPortalService:
         notification_service = self._notification_service()
 
         async def exists(notification_type: str, ref_type: str, ref_id: uuid.UUID) -> bool:
+            type_col = getattr(NotificationModel, "notification_type", getattr(NotificationModel, "type", None))
+            where_clauses = [
+                NotificationModel.tenant_id == tenant_id,
+                NotificationModel.user_id == user_id,
+                NotificationModel.reference_type == ref_type,
+                NotificationModel.reference_id == ref_id,
+            ]
+            if type_col is not None:
+                where_clauses.append(type_col == notification_type)
             return bool(
                 await self.session.scalar(
-                    select(func.count()).where(
-                        NotificationModel.tenant_id == tenant_id,
-                        NotificationModel.user_id == user_id,
-                        NotificationModel.type == notification_type,
-                        NotificationModel.reference_type == ref_type,
-                        NotificationModel.reference_id == ref_id,
-                    )
+                    select(func.count()).where(*where_clauses)
                 )
             )
 
@@ -1597,7 +1854,7 @@ class ClientPortalService:
                 PasswordResetTokenModel.token_hash == token_hash,
                 PasswordResetTokenModel.used_at.is_(None),
                 PasswordResetTokenModel.expires_at > _utc_now(),
-            )
+            ).with_for_update()
         )
 
     def _hash_token(self, token: str) -> str:

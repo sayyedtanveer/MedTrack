@@ -4,7 +4,7 @@ Covers:
 - All 10 forward lifecycle transitions are accepted.
 - Backward / invalid transitions raise InvalidStatusTransitionError.
 - Exception paths DRAFT → REJECTED, any-state → CANCELLED.
-- Terminal states (COMPLETED, CANCELLED, REJECTED) allow no further transitions.
+- Terminal states (COMPLETED, CANCELLED) allow no further transitions.
 
 Requirements: 15, 32, 37, 40 — Gap #4
 """
@@ -190,12 +190,11 @@ class TestBackwardTransitions:
 # ---------------------------------------------------------------------------
 
 class TestTerminalStates:
-    """COMPLETED, CANCELLED, and REJECTED are terminal — nothing else is allowed."""
+    """COMPLETED and CANCELLED are terminal. Rejected orders can be revised."""
 
     @pytest.mark.parametrize("terminal_status", [
         OrderStatus.COMPLETED,
         OrderStatus.CANCELLED,
-        OrderStatus.REJECTED,
     ])
     def test_terminal_state_allows_no_forward_transition(self, terminal_status):
         order = _make_order(terminal_status)
@@ -210,6 +209,12 @@ class TestTerminalStates:
         order = _make_order(OrderStatus.CANCELLED)
         with pytest.raises(InvalidStatusTransitionError):
             order.ship()
+
+    def test_rejected_order_can_only_reopen_as_draft(self):
+        order = _make_order(OrderStatus.REJECTED)
+        assert {state for state in OrderStatus if order.can_transition_to(state)} == {OrderStatus.DRAFT}
+        order.reopen_for_revision()
+        assert order.status == OrderStatus.DRAFT
 
     def test_rejected_order_cannot_be_approved(self):
         order = _make_order(OrderStatus.REJECTED)

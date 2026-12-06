@@ -133,11 +133,28 @@ class SalesOrderRepository(BaseRepository):
 
         model_by_id = {model.id: model for model in models}
 
+        from backend.app.application.sales.services.sales_order_resources_service import (
+            SalesOrderResourcesService,
+        )
+
+        docs_by_order: dict[UUID, list[dict]] = {}
+        dies_by_order: dict[UUID, list[dict]] = {}
+        orders_by_tenant: dict[UUID, list[UUID]] = {}
+        for entity in entities:
+            orders_by_tenant.setdefault(entity.tenant_id, []).append(entity.id)
+        resource_service = SalesOrderResourcesService(self._session)
+        for t_id, o_ids in orders_by_tenant.items():
+            t_docs, t_dies = await resource_service.get_for_orders(t_id, o_ids)
+            docs_by_order.update(t_docs)
+            dies_by_order.update(t_dies)
+
         for entity in entities:
             model = model_by_id.get(entity.id)
             if model and model.client is not None:
                 entity.client_name = model.client.name
                 entity.client_code = model.client.code
+            entity.documents = docs_by_order.get(entity.id, [])
+            entity.dies = dies_by_order.get(entity.id, [])
 
             summary_parts: list[str] = []
             for index, line in enumerate(entity.lines):
@@ -245,6 +262,28 @@ class SalesOrderRepository(BaseRepository):
         entity = self._to_entity(model)
         enriched = await self._enrich_orders([entity], [model])
         return enriched[0]
+
+    async def reopen_for_revision(self, id: UUID, tenant_id: UUID) -> SalesOrder | None:
+        stmt = (
+            select(SalesOrderModel)
+            .options(selectinload(SalesOrderModel.lines))
+            .where(
+                SalesOrderModel.id == id,
+                SalesOrderModel.tenant_id == tenant_id,
+                SalesOrderModel.is_deleted.is_(False),
+            )
+            .with_for_update()
+        )
+        model = (await self._session.execute(stmt)).scalar_one_or_none()
+        if model is None:
+            return None
+        order = self._to_entity(model)
+        order.reopen_for_revision()
+        model.status = order.status.value
+        model.approver_id = order.approver_id
+        model.submitted_at = order.submitted_at
+        model.updated_at = order.updated_at
+        return order
 
     async def get_next_sequence(self, tenant_id: UUID, date: date) -> int:
         """Return the next SO sequence for the tenant and order date."""

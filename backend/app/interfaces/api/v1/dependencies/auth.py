@@ -55,7 +55,7 @@ async def get_current_user_payload(
             payload = container.jwt_handler.decode_token(credentials.credentials)
             logger.debug("JWT decoded in auth dependency", extra={"role": payload.get("role"), "tid": payload.get("tid"), "sub": payload.get("sub")})
     except Exception as e:
-        logger.error(f"JWT decode failed: {str(e)}", extra={"token_prefix": credentials.credentials[:20] if credentials else "NO_TOKEN"})
+        logger.warning("JWT decode failed", extra={"error_type": type(e).__name__})
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid or expired token: {str(e)}",

@@ -275,10 +275,12 @@ class PurchaseHistoryLookupService:
         older_prices = prices[min(3, len(prices)) :]
         
         if not older_prices:
-            return "insufficient_data"
-        
-        recent_avg = sum(recent_prices) / len(recent_prices)
-        older_avg = sum(older_prices) / len(older_prices)
+            recent_avg, older_avg = prices[0], prices[-1]
+        else:
+            recent_avg = sum(recent_prices) / len(recent_prices)
+            older_avg = sum(older_prices) / len(older_prices)
+        if older_avg == 0:
+            return "stable" if recent_avg == 0 else "increasing"
         
         # Calculate percentage change
         change_pct = abs(recent_avg - older_avg) / older_avg * 100

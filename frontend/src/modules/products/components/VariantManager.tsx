@@ -486,7 +486,7 @@ export function VariantManager({ template, canEdit, startAdding = false, onCreat
               <div className="text-muted-foreground">Variant:</div>
               <div className="font-medium">
                 {Object.keys(newValues).length > 0 
-                  ? Object.entries(newValues).filter(([_, v]) => v.trim()).map(([k, v]) => `${template.attributes.find(a => a.key === k)?.label || k}: ${v}`).join(', ')
+                  ? Object.entries(newValues).filter(([, v]) => v.trim()).map(([k, v]) => `${template.attributes.find(a => a.key === k)?.label || k}: ${v}`).join(', ')
                   : "Standard"}
               </div>
 

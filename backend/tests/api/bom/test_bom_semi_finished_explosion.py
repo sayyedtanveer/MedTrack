@@ -253,7 +253,7 @@ class TestSemiFinishedBOMExplosion:
         bom = BillOfMaterial(
             id=bom_id,
             tenant_id=tenant_id,
-            template_id=None,
+            template_id=uuid.uuid4(),
             variant_id=None,
             version="1.0.0",
             is_active=True,
@@ -326,7 +326,7 @@ class TestSemiFinishedBOMExplosion:
         bom = BillOfMaterial(
             id=bom_id,
             tenant_id=tenant_id,
-            template_id=None,
+            template_id=uuid.uuid4(),
             variant_id=None,
             version="1.0.0",
             is_active=True,

@@ -182,6 +182,8 @@ declare const config: {
             };
         };
     };
-    plugins: any[];
+    plugins: {
+        handler: () => void;
+    }[];
 };
 export default config;

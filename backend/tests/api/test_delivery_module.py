@@ -6,8 +6,10 @@ from decimal import Decimal
 
 from backend.app.infrastructure.persistence.models.finance_models import InvoiceModel
 from backend.app.infrastructure.persistence.models.inventory_transaction_model import InventoryTransactionModel
+from backend.app.infrastructure.persistence.models.location_model import LocationModel
 from backend.app.infrastructure.persistence.models.material_model import MaterialModel
 from backend.app.infrastructure.persistence.models.sales_models import ClientModel, SalesOrderLineModel, SalesOrderModel
+from backend.app.infrastructure.persistence.models.stock_level_model import StockLevelModel
 from backend.app.infrastructure.persistence.models.tenant_model import TenantModel
 from backend.app.infrastructure.persistence.models.unit_of_measure_model import UnitOfMeasureModel
 from backend.app.infrastructure.persistence.models.user_model import UserModel
@@ -88,7 +90,7 @@ async def test_delivery_document_ships_delivers_and_generates_invoice(
             base_unit_id=unit_id,
             current_cost=Decimal("10"),
             current_stock=Decimal("2"),
-            reserved_stock=Decimal("2"),
+            reserved_stock=Decimal("0"),
             reorder_level=Decimal("0"),
             is_active=True,
             is_deleted=False,
@@ -131,6 +133,9 @@ async def test_delivery_document_ships_delivers_and_generates_invoice(
             status="allocated",
         )
     )
+    location_id = uuid.uuid4()
+    db_session.add(LocationModel(id=location_id, tenant_id=test_tenant_id, name=f"Dispatch {run_id}", type="warehouse", is_active=True))
+    db_session.add(StockLevelModel(tenant_id=test_tenant_id, material_id=material_id, location_id=location_id, stock_status="available", quantity=2))
     db_session.add(
         InventoryTransactionModel(
             id=uuid.uuid4(),
@@ -194,7 +199,7 @@ async def test_dispatch_queue_returns_ready_for_dispatch_orders(
     """Test GET /delivery/dispatch-queue returns READY_FOR_DISPATCH orders with correct fields.
     
     Requirements: 33 — Gap #5
-    - Returns sales orders with status = 'READY_FOR_DISPATCH'
+    - Returns sales orders with allocated stock, including partially produced orders
     - Filters by tenant_id
     - Returns: id, order_number, customer_name, grand_total, ready_at timestamp
     - Requires delivery:dispatch:view permission (403 if absent)
@@ -268,7 +273,7 @@ async def test_dispatch_queue_returns_ready_for_dispatch_orders(
         )
     )
     
-    # Create another SO in READY_FOR_DISPATCH
+    # A partially produced order can dispatch its allocated quantity.
     db_session.add(
         SalesOrderModel(
             id=order_2_id,
@@ -277,7 +282,7 @@ async def test_dispatch_queue_returns_ready_for_dispatch_orders(
             order_number=f"SO-DISP-002-{run_id}",
             order_date=date.today().isoformat(),
             delivery_date=(date.today() + timedelta(days=5)).isoformat(),
-            status="READY_FOR_DISPATCH",
+            status="PRODUCTION",
             payment_status="PENDING",
             subtotal=2000,
             discount_amount=0,
@@ -290,7 +295,7 @@ async def test_dispatch_queue_returns_ready_for_dispatch_orders(
         )
     )
     
-    # Create SO in CONFIRMED (should not appear in dispatch queue)
+    # This confirmed order has no allocated stock to dispatch.
     db_session.add(
         SalesOrderModel(
             id=order_3_id,
@@ -312,6 +317,18 @@ async def test_dispatch_queue_returns_ready_for_dispatch_orders(
         )
     )
     
+    product_id = uuid.uuid4()
+    unit_id = uuid.uuid4()
+    for order_id, allocated in ((order_1_id, 5), (order_2_id, 2), (order_3_id, 0)):
+        db_session.add(SalesOrderLineModel(
+            sales_order_id=order_id,
+            product_id=product_id,
+            product_type="variant",
+            uom_id=unit_id,
+            quantity=5,
+            unit_price=100,
+            allocated_quantity=allocated,
+        ))
     await db_session.commit()
 
     # Call the dispatch queue endpoint
@@ -323,7 +340,7 @@ async def test_dispatch_queue_returns_ready_for_dispatch_orders(
     assert response.status_code == 200, response.text
     queue_data = response.json()
     
-    # Should have 2 orders (only READY_FOR_DISPATCH)
+    # Only orders with allocated stock appear.
     assert len(queue_data) == 2
     
     # Check first order has required fields

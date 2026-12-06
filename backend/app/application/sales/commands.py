@@ -22,6 +22,10 @@ class CreateSalesOrderCommand:
     created_by: str
     notes: str | None = None
     approver_id: UUID | None = None
+    document_revision_ids: list[UUID] = field(default_factory=list)
+    die_ids: list[UUID] = field(default_factory=list)
+    document_permission_confirmed: bool = False
+    actor_id: UUID | None = None
 
 
 @dataclass(frozen=True)

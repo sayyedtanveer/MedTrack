@@ -38,6 +38,9 @@ class WorkOrderCreateRequest(BaseModel):
     sales_order_line_id: Optional[uuid.UUID] = None
     notes: Optional[str] = None
     lines: Optional[List[WorkOrderLineCreateRequest]] = None
+    document_permission_confirmed: bool = False
+    document_revision_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    die_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
     def validate_dates(self) -> "WorkOrderCreateRequest":
@@ -143,6 +146,7 @@ class WorkOrderMaterialResponse(BaseModel):
 class WorkOrderSummary(BaseModel):
     id: uuid.UUID
     wo_number: str
+    sales_order_id: Optional[uuid.UUID] = None
     product_id: Optional[uuid.UUID] = None
     product_name: Optional[str] = None  # Resolved from item_variants
     product_code: Optional[str] = None  # Resolved from item_variants
@@ -161,7 +165,6 @@ class WorkOrderSummary(BaseModel):
 
 class WorkOrderDetail(WorkOrderSummary):
     notes: Optional[str]
-    sales_order_id: Optional[uuid.UUID]
     sales_order_line_id: Optional[uuid.UUID]
     client_name: Optional[str] = None
     materials: List[WorkOrderMaterialResponse] = []

@@ -207,6 +207,7 @@ async def test_tenant(e2e_session_factory) -> TenantModel:
     tenant = TenantModel(
         id=tenant_id,
         name="E2E Test Tenant",
+        status="active",
         slug=f"e2e-{tenant_id.hex[:8]}",
         plan="enterprise",
         is_active=True,
@@ -222,6 +223,10 @@ async def test_tenant(e2e_session_factory) -> TenantModel:
         session.add(tenant)
         await session.commit()
         await session.refresh(tenant)
+        from backend.app.infrastructure.persistence.models.location_model import LocationModel
+        session.add(LocationModel(id=uuid.uuid5(tenant.id, 'e2e-warehouse'), tenant_id=tenant.id,
+            name='E2E Warehouse', code='E2E-WH', type='warehouse', is_active=True, is_default=True))
+        await session.commit()
 
     return tenant
 
@@ -348,7 +353,7 @@ async def seed_number_series(
                 tenant_id=test_tenant.id,
                 entity_type=entity_type,
                 auto_generate=True,
-                manual_override="never",
+                manual_override="admin_only" if entity_type in {"supplier", "customer"} else "never",
                 prefix=defaults["prefix"],
                 include_abbreviation=False,
                 abbreviation_length=3,
@@ -418,6 +423,11 @@ async def async_client(
     container.db_engine = e2e_db_engine
     container.session_factory = e2e_session_factory
     container.audit_service = AuditService(session_factory=e2e_session_factory)
+    container.task_service.set_context({
+        "email_service": container.email_service,
+        "audit_service": container.audit_service,
+        "event_dispatcher": container.event_dispatcher,
+    })
     container.error_log_repository = ErrorLogRepository(session_factory=e2e_session_factory)
     container.error_logger = ErrorLogger(session_factory=e2e_session_factory)
 

@@ -4,7 +4,6 @@ import { useAuthStore } from "@/app/store/authStore"
 // Default to `/api/v1` when `VITE_PROD_BACKEND_URL` is not provided in development.
 // This keeps calls like `/inventory/...` routed to the backend via the dev proxy.
 const DEFAULT_API_BASE = import.meta.env.VITE_PROD_BACKEND_URL ?? import.meta.env.VITE_API_URL ?? "/api/v1"
-const DEBUG_ONBOARDING_ENDPOINT = "/inventory/material-onboarding/sessions"
 
 export const apiClient = axios.create({
   baseURL: DEFAULT_API_BASE,
@@ -43,61 +42,44 @@ function isAuthRequest(url: string | undefined): boolean {
   return requestPath.startsWith("/auth/login") || requestPath.startsWith("/auth/register")
 }
 
-/**
- * Extract user-friendly error message from API response
- * Handles Pydantic validation errors, standard error responses, etc.
- */
-export function extractErrorMessage(error: AxiosError<any>): string {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function validationMessage(errors: unknown[]): string {
+  return errors.map((error) => {
+    if (!isRecord(error)) return "Validation error"
+    if (typeof error.msg === "string") return error.msg
+    if (typeof error.detail === "string") return error.detail
+    return "Validation error"
+  }).join(", ") || "Validation error"
+}
+
+/** Extract the message from an API or network error. */
+export function extractErrorMessage(error: unknown, fallback = "An error occurred"): string {
+  if (!axios.isAxiosError<unknown>(error)) {
+    return error instanceof Error ? error.message || fallback : fallback
+  }
   if (!error.response) {
-    // Network error — backend is unreachable (wrong port, not running, etc.)
     if (error.code === "ERR_NETWORK" || error.message === "Network Error") {
       return "Cannot reach the server. Please make sure the backend is running on port 8001."
     }
     return error.message || "Network error. Please check your connection."
   }
 
-  const data = error.response.data
-
-  if (data?.error?.message) {
-    return typeof data.error.message === "string" ? data.error.message : JSON.stringify(data.error.message)
-  }
-
-  // Handle Pydantic validation errors (422 Unprocessable Entity)
-  if (error.response.status === 422) {
-    // Pydantic returns an array of validation errors
-    if (Array.isArray(data)) {
-      const messages = data
-        .map((err) => {
-          // Each error has: {type, loc, msg, input, ctx}
-          if (err.msg) return err.msg
-          if (err.detail) return err.detail
-          return "Validation error"
-        })
-        .filter(Boolean)
-      return messages.join(", ") || "Validation error"
+  const { data, status, statusText } = error.response
+  if (typeof data === "string" && data) return data
+  if (isRecord(data)) {
+    if (isRecord(data.error) && typeof data.error.message === "string") {
+      return data.error.message
     }
-    // Some APIs return {detail: "..."}
-    if (data.detail) return data.detail
-    return "Validation error"
+    if (typeof data.detail === "string") return data.detail
+    if (status === 422 && Array.isArray(data.detail)) return validationMessage(data.detail)
+    if (isRecord(data.detail) && typeof data.detail.message === "string") return data.detail.message
+    if (typeof data.message === "string") return data.message
   }
-
-  // Handle standard error responses {detail: "..."}
-  if (data.detail) {
-    return typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)
-  }
-
-  // Handle {message: "..."}
-  if (data.message) {
-    return typeof data.message === "string" ? data.message : JSON.stringify(data.message)
-  }
-
-  // Handle raw string errors
-  if (typeof data === "string") {
-    return data
-  }
-
-  // Fallback to HTTP status text
-  return error.response.statusText || "An error occurred"
+  if (status === 422 && Array.isArray(data)) return validationMessage(data)
+  return status === 422 ? "Validation error" : statusText || fallback
 }
 
 // Request interceptor: attach token, clear Content-Type for FormData, and clean up params
@@ -105,36 +87,13 @@ apiClient.interceptors.request.use(
   (config) => {
     const { token, tenant_id } = useAuthStore.getState()
 
-    const requestPath = normalizeRequestUrl(config.url)
-    if (requestPath === DEBUG_ONBOARDING_ENDPOINT) {
-      console.log("[AuthDebug][Request] onboarding sessions - pre-headers", {
-        url: config.url,
-        method: config.method,
-        tokenPresent: Boolean(token),
-        tenantPresent: Boolean(tenant_id),
-        tokenPrefix: token ? token.slice(0, 12) : null,
-        storeTenantId: tenant_id,
-        existingAuthHeader: Boolean(
-          (config.headers as any)?.Authorization || (config.headers as any)?.authorization
-        ),
-      })
-    }
-
-    // Ensure headers is always a mutable Axios-compatible object and attach auth/tenant data
-    const existingHeaders = config.headers ?? {}
-    const headers = new axios.AxiosHeaders(existingHeaders as any)
+    const headers = axios.AxiosHeaders.from(config.headers)
 
     // Add tenant ID header for multi-tenant support
     if (tenant_id) {
       headers.set("X-Tenant-ID", tenant_id)
     }
 
-    if (config.data instanceof FormData) {
-      // For FormData, remove the default JSON content-type so browser can set proper multipart boundary
-      headers.delete("Content-Type")
-    }
-
-    // Always set Authorization header in final form (after FormData header adjustments)
     if (token) {
       headers.set("Authorization", `Bearer ${token}`)
     }
@@ -180,23 +139,7 @@ apiClient.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    // Extract and enhance error message for better debugging
-    const errorMessage = extractErrorMessage(error)
-    const tokenWasSent = Boolean(error.config?.headers?.Authorization)
-    console.error("API Error:", {
-      status: error.response?.status,
-      message: errorMessage,
-      url: error.config?.url,
-      method: error.config?.method,
-      tokenWasSent,
-      data: error.response?.data,
-    })
-
-    // Create a new error with user-friendly message
-    const enhancedError = new Error(errorMessage) as AxiosError
-    Object.assign(enhancedError, error)
-    enhancedError.message = errorMessage // Restore the extracted message after Object.assign overrides it
-    
-    return Promise.reject(enhancedError)
+    error.message = extractErrorMessage(error)
+    return Promise.reject(error)
   }
 )

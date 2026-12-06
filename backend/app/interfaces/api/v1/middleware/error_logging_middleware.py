@@ -62,6 +62,10 @@ class ErrorLoggingMiddleware(BaseHTTPMiddleware):
             return response
 
         except Exception as exc:
+            # Log full traceback to stderr for debugging
+            import traceback as _tb
+            print(f"\n[ERROR] {request.method} {request.url.path} → {type(exc).__name__}: {exc}")
+            _tb.print_exc()
             # Capture exception details
             await self._handle_error(request, exc, trace_id)
 

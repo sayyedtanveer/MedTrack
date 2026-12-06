@@ -41,96 +41,10 @@ from backend.app.domain.sales.value_objects.order_status import OrderStatus
 # Helper: Create complete sales order with inventory and lines
 # ─────────────────────────────────────────────────────────────────────────────
 
-async def _create_test_so_with_inventory(
-    session: AsyncSession,
-    test_tenant: TenantModel,
-    admin_user_id: uuid.UUID,
-) -> uuid.UUID:
-    """
-    Create a complete SO:
-    1. Create material, variant
-    2. Create opening inventory stock
-    3. Create SO with line item
-    4. Return so_id
-    """
-    # Create test material
-    material = MaterialModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        name="Finance Test Material",
-        code=f"MAT-{uuid.uuid4().hex[:6].upper()}",
-        description="Test material for finance phase",
-        purchase_uom="PCS",
-        is_active=True,
-        created_by=admin_user_id,
-    )
-    session.add(material)
-
-    # Create variant
-    variant = ItemVariantModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        template_id=uuid.uuid4(),
-        code=f"VAR-{uuid.uuid4().hex[:6].upper()}",
-        name="Test Variant",
-        variant_key="V1",
-        attribute_values={},
-        is_active=True,
-    )
-    session.add(variant)
-    await session.flush()
-
-    # Create opening inventory
-    stock = StockLevelModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        variant_id=variant.id,
-        warehouse_id=None,
-        quantity_on_hand=Decimal("100"),
-        quantity_reserved=Decimal("0"),
-        quantity_available=Decimal("100"),
-    )
-    session.add(stock)
-
-    # Create sales order
-    so = SalesOrderModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        sales_order_number=f"SO-{uuid.uuid4().hex[:6].upper()}",
-        client_id=None,
-        status=OrderStatus.CONFIRMED.value,
-        order_date=date.today(),
-        requested_delivery_date=date.today(),
-        delivery_address="Test Address",
-        currency="USD",
-        subtotal=Decimal("1000"),
-        tax_amount=Decimal("100"),
-        grand_total=Decimal("1100"),
-        notes="Test SO",
-        created_by=admin_user_id,
-        client_name="Test Client",
-        client_address="Client Address",
-        client_gst_number="GST123",
-    )
-    session.add(so)
-
-    # Create SO line
-    so_line = SalesOrderLineModel(
-        id=uuid.uuid4(),
-        tenant_id=test_tenant.id,
-        sales_order_id=so.id,
-        variant_id=variant.id,
-        quantity_ordered=Decimal("10"),
-        quantity_delivered=Decimal("0"),
-        unit_price=Decimal("100"),
-        discount_amount=Decimal("0"),
-        line_total=Decimal("1000"),
-        notes="Line 1",
-    )
-    session.add(so_line)
-    await session.flush()
-
-    return so.id
+async def _create_test_so_with_inventory(session: AsyncSession, test_tenant: TenantModel, admin_user_id: uuid.UUID):
+    from tests.e2e.fixtures.operational_data import sales_order_with_stock
+    result = await sales_order_with_stock(session, test_tenant, admin_user_id, delivered=True)
+    return result[0]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -161,7 +75,7 @@ async def test_create_invoice_from_sales_order(
     assert response.status_code == 201, f"Failed: {response.text}"
     data = response.json()
     assert data["sales_order_id"] == str(so_id)
-    assert data["status"] in ("GENERATED", "PENDING")
+    assert data["status"] in ("DRAFT",)
     assert "invoice_number" in data
     assert Decimal(str(data["grand_total"])) == Decimal("1100")
     assert len(data["lines"]) > 0
@@ -176,7 +90,10 @@ async def test_create_manual_invoice(
 ):
     """Test: Create manual invoice with line items."""
     # Create a client record (simplified)
+    from backend.app.infrastructure.persistence.models.sales_models import ClientModel
     client_id = uuid.uuid4()
+    e2e_db_session.add(ClientModel(id=client_id, tenant_id=test_tenant.id, code='C-' + uuid.uuid4().hex[:8], name='Manual invoice client'))
+    await e2e_db_session.commit()
 
     response = await async_client.post(
         "/api/v1/finance/invoices",
@@ -205,7 +122,7 @@ async def test_create_manual_invoice(
     assert response.status_code == 201, f"Failed: {response.text}"
     data = response.json()
     assert data["client_id"] == str(client_id)
-    assert data["status"] in ("GENERATED", "PENDING")
+    assert data["status"] in ("DRAFT",)
     assert Decimal(str(data["grand_total"])) == Decimal("1100.0")
     assert len(data["lines"]) == 1
 
@@ -620,10 +537,8 @@ async def test_audit_logs_before_and_after_values(
 
     assert response.status_code == 200
     data = response.json()
-    # Should have at least creation and payment records
-    assert len(data["items"]) > 0
-
-    # Verify structure includes before/after (may be null for creates)
-    log = data["items"][0]
-    assert "before_value" in log
-    assert "after_value" in log
+    log_by_action = {entry["action"]: entry for entry in data["items"]}
+    assert log_by_action["invoice_created"]["after_value"]["status"] == "DRAFT"
+    payment_log = log_by_action["invoice_payment_recorded"]
+    assert Decimal(payment_log["before_value"]["paid_amount"]) == 0
+    assert Decimal(payment_log["after_value"]["paid_amount"]) == 500

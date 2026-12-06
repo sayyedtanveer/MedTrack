@@ -1,8 +1,8 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { isAxiosError } from "axios"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Link } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import { type LoginFormValues, loginSchema } from "@/lib/validations"
 import { useAuth } from "@/hooks/useAuth"
 
@@ -14,7 +14,20 @@ import ForgotPasswordModal from "@/modules/auth/components/ForgotPasswordModal"
 
 export default function LoginPage() {
   const { login, isLoggingIn } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [emailResetToken, setEmailResetToken] = useState("")
   const [showForgotPassword, setShowForgotPassword] = useState(false)
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    if (params.get("mode") !== "reset") return
+    const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? params.get("token")
+    if (!token) return
+    setEmailResetToken(token)
+    setShowForgotPassword(true)
+    navigate("/login", { replace: true })
+  }, [location.hash, location.search, navigate])
   const [showWorkspace, setShowWorkspace] = useState(false)
 
   const form = useForm<LoginFormValues>({
@@ -121,7 +134,11 @@ export default function LoginPage() {
 
       <ForgotPasswordModal
         isOpen={showForgotPassword}
-        onClose={() => setShowForgotPassword(false)}
+        onClose={() => {
+          setShowForgotPassword(false)
+          setEmailResetToken("")
+        }}
+        emailResetToken={emailResetToken}
         workspaceSlug={form.watch("workspace_slug")?.trim().toLowerCase()}
       />
     </Card>

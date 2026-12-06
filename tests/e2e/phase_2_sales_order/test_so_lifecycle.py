@@ -112,6 +112,7 @@ async def _create_fg_material(async_client: AsyncClient, headers: dict, *, openi
             "material_type": "finished",
             "base_unit_id": unit_id,
             "opening_stock": opening_stock,
+            "location_id": str(uuid.uuid5(uuid.UUID(headers["X-Tenant-ID"]), "e2e-warehouse")),
         },
         headers=headers,
         follow_redirects=True,

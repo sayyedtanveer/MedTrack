@@ -67,6 +67,7 @@ export interface ClientOrder {
   order_date: string
   delivery_date: string
   status: string
+  can_request_cancellation: boolean
   payment_status: string
   subtotal: number
   discount_amount: number
@@ -88,9 +89,43 @@ export interface ClientOrder {
   credit_warning?: boolean
 }
 
+export interface ClientResourceDocument {
+  id: string
+  title: string
+  document_number: string
+  category?: string | null
+  revision: string
+  file_name: string
+  content_type?: string | null
+  status: string
+  reference?: string | null
+  source: string
+  created_at: string
+  download_url: string
+}
+
+export interface ClientResourceDie {
+  id: string
+  code: string
+  description?: string | null
+  id1?: string | null
+  id2?: string | null
+  length?: string | null
+  raw_model?: string | null
+  price: string
+  glass_size?: string | null
+  is_active: boolean
+  has_image: boolean
+  image_type?: string | null
+  created_at: string
+}
+
 export type ClientOrderCreatePayload = {
   delivery_date?: string
   notes?: string
+  document_revision_ids?: string[]
+  die_ids?: string[]
+  document_permission_confirmed?: boolean
   lines: Array<{
     product_id: string
     product_type: string
@@ -242,11 +277,15 @@ export const clientOrderStatusClasses: Record<string, string> = {
   REJECTED: "bg-rose-100 text-rose-700",
   CONFIRMED: "bg-blue-100 text-blue-700",
   PROCESSING: "bg-sky-100 text-sky-700",
+  WORK_ORDER_CREATED: "bg-violet-100 text-violet-700",
   PRODUCTION: "bg-amber-100 text-amber-700",
   QC: "bg-orange-100 text-orange-700",
   READY: "bg-violet-100 text-violet-700",
+  READY_FOR_DISPATCH: "bg-violet-100 text-violet-700",
   SHIPPED: "bg-cyan-100 text-cyan-700",
   DELIVERED: "bg-emerald-100 text-emerald-700",
+  INVOICED: "bg-blue-100 text-blue-700",
+  PAYMENT_RECEIVED: "bg-emerald-100 text-emerald-700",
   COMPLETED: "bg-teal-100 text-teal-700",
   CANCELLED: "bg-rose-100 text-rose-700",
 }
@@ -286,7 +325,7 @@ export const clientService = {
     return response.data
   },
 
-  async forgotPassword(payload: { email: string; tenant_id: string }): Promise<{ message: string; reset_token?: string }> {
+  async forgotPassword(payload: { email: string; tenant_id: string }): Promise<{ message: string }> {
     const response = await apiClient.post(`${BASE}/auth/forgot-password`, payload)
     return response.data
   },
@@ -413,6 +452,16 @@ export const clientService = {
 
   async submitSupportRequest(payload: { subject: string; message: string }): Promise<{ ticket_id: string; status: string }> {
     const response = await apiClient.post(`${BASE}/support/contact`, payload)
+    return response.data
+  },
+
+  async listResourceDocuments(params?: { q?: string; offset?: number }): Promise<{ total: number; items: ClientResourceDocument[] }> {
+    const response = await apiClient.get(`${BASE}/resources/documents`, { params })
+    return response.data
+  },
+
+  async listResourceDies(params?: { q?: string; offset?: number }): Promise<{ total: number; items: ClientResourceDie[] }> {
+    const response = await apiClient.get(`${BASE}/resources/dies`, { params })
     return response.data
   },
 }

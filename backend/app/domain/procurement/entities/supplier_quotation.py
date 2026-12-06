@@ -85,21 +85,27 @@ class SupplierQuotation:
 
     # ── Lifecycle guards ────────────────────────────────────────────────────────
 
-    def _transition_to(self, new_status: SupplierQuotationStatus) -> None:
+    @staticmethod
+    def validate_transition(
+        current_status: SupplierQuotationStatus,
+        new_status: SupplierQuotationStatus,
+    ) -> None:
         """Enforce allowed status transitions."""
-        if self.status == SupplierQuotationStatus.REJECTED:
+        if current_status == SupplierQuotationStatus.REJECTED:
             raise QuotationRejectedError(
                 f"Cannot transition from REJECTED state. "
                 f"Quotation is permanently closed."
             )
         
-        allowed = _TRANSITIONS[self.status]
+        allowed = _TRANSITIONS[current_status]
         if new_status not in allowed:
             raise InvalidQuotationTransitionError(
-                f"Cannot transition from {self.status} to {new_status}. "
+                f"Cannot transition from {current_status} to {new_status}. "
                 f"Allowed: {[s.value for s in allowed] or 'none'}"
             )
         
+    def _transition_to(self, new_status: SupplierQuotationStatus) -> None:
+        self.validate_transition(self.status, new_status)
         self.status = new_status
         self.updated_at = datetime.now(timezone.utc)
 

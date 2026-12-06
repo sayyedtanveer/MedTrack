@@ -21,3 +21,12 @@ try:
     _pg.JSONB = _SA_JSON  # type: ignore[attr-defined]
 except Exception:
     pass
+
+# PostgreSQL UUID has numeric affinity in SQLite unless compiled as text.
+# Keep UUID hex strings intact, including UUID(int=0) test identifiers.
+from sqlalchemy.ext.compiler import compiles as _compiles
+from sqlalchemy.dialects.postgresql import UUID as _PG_UUID
+
+@_compiles(_PG_UUID, "sqlite")
+def _sqlite_uuid_type(type_, compiler, **kwargs):
+    return "CHAR(32)"

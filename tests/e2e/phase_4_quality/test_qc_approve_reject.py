@@ -1,3 +1,4 @@
+from tests.e2e.fixtures.operational_data import complete_for_qc
 """Phase 4 E2E tests: QC inspection approval and rejection.
 
 Tests cover:
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderModel
+from backend.app.infrastructure.persistence.models.quality_model import QualityInspectionModel
 from backend.app.infrastructure.persistence.models.material_model import MaterialModel
 from backend.app.infrastructure.persistence.models.sales_models import (
     SalesOrderModel,
@@ -29,6 +31,7 @@ from backend.app.infrastructure.persistence.models.inventory_transaction_model i
     InventoryTransactionModel,
 )
 from backend.app.domain.manufacturing.entities.work_order import WorkOrderStatus
+from backend.app.domain.quality.entities.quality_inspection import InspectionResult
 from backend.app.domain.sales.value_objects.order_status import OrderStatus
 
 
@@ -67,10 +70,11 @@ async def test_approve_on_non_qc_pending_returns_422(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(seeded_materials["so_id"]),
-            "product_id": str(seeded_materials["fg_1"].id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
@@ -111,10 +115,11 @@ async def test_qc_approve_increases_fg_stock_once_gap_3(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(seeded_materials["so_id"]),
-            "product_id": str(fg_material.id),
-            "planned_quantity": 100,
+            "product_id": str(seeded_materials["variant_id"]),
+            "planned_quantity": 105,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
@@ -123,14 +128,7 @@ async def test_qc_approve_increases_fg_stock_once_gap_3(
     
     # Move WO through production to QC_PENDING
     # (Assuming workflow setup handles this via /work-orders/{id}/complete endpoint)
-    complete_response = await async_client.post(
-        f"/api/v1/work-orders/{wo_id}/complete",
-        json={
-            "produced_quantity": 100,
-            "scrap_quantity": 5,
-        },
-        headers={"Authorization": f"Bearer {admin_token}"},
-    )
+    complete_response = await complete_for_qc(async_client, admin_token, wo_id, produced_quantity=100, scrap_quantity=5)
     assert complete_response.status_code in (200, 201)
     
     # Refresh WO and verify it's QC_PENDING
@@ -157,7 +155,7 @@ async def test_qc_approve_increases_fg_stock_once_gap_3(
     fg_receipt_stmt = select(InventoryTransactionModel).where(
         InventoryTransactionModel.reference_type == "work_order",
         InventoryTransactionModel.reference_id == wo_id,
-        InventoryTransactionModel.transaction_type == "fg_receipt",
+        InventoryTransactionModel.transaction_type == "FG_RECEIPT",
         InventoryTransactionModel.is_deleted.is_(False),
     )
     fg_receipts = (await db_session.execute(fg_receipt_stmt)).scalars().all()
@@ -194,24 +192,18 @@ async def test_qc_approve_updates_so_allocation_and_ready_for_dispatch_gap_8(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(so_id),
-            "product_id": str(fg_material.id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     wo_id = uuid.UUID(wo_response.json()["id"])
     
     # Move WO to QC_PENDING
-    complete_response = await async_client.post(
-        f"/api/v1/work-orders/{wo_id}/complete",
-        json={
-            "produced_quantity": 100,
-            "scrap_quantity": 0,
-        },
-        headers={"Authorization": f"Bearer {admin_token}"},
-    )
+    complete_response = await complete_for_qc(async_client, admin_token, wo_id, produced_quantity=100, scrap_quantity=0)
     assert complete_response.status_code in (200, 201)
     
     # Approve QC
@@ -223,7 +215,7 @@ async def test_qc_approve_updates_so_allocation_and_ready_for_dispatch_gap_8(
     assert approve_response.status_code == 200
     
     # Verify SO line allocation was updated (Gap #8)
-    so_lines_stmt = select(SalesOrderLineModel).where(
+    so_lines_stmt = select(SalesOrderLineModel).execution_options(populate_existing=True).where(
         SalesOrderLineModel.sales_order_id == so_id,
     )
     so_lines = (await db_session.execute(so_lines_stmt)).scalars().all()
@@ -272,23 +264,17 @@ async def test_qc_approve_idempotent_no_duplicate_transaction(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(seeded_materials["so_id"]),
-            "product_id": str(fg_material.id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     wo_id = uuid.UUID(wo_response.json()["id"])
     
-    complete_response = await async_client.post(
-        f"/api/v1/work-orders/{wo_id}/complete",
-        json={
-            "produced_quantity": 100,
-            "scrap_quantity": 0,
-        },
-        headers={"Authorization": f"Bearer {admin_token}"},
-    )
+    complete_response = await complete_for_qc(async_client, admin_token, wo_id, produced_quantity=100, scrap_quantity=0)
     assert complete_response.status_code in (200, 201)
     
     # First approval
@@ -303,7 +289,7 @@ async def test_qc_approve_idempotent_no_duplicate_transaction(
     fg_receipts_stmt = select(InventoryTransactionModel).where(
         InventoryTransactionModel.reference_type == "work_order",
         InventoryTransactionModel.reference_id == wo_id,
-        InventoryTransactionModel.transaction_type == "fg_receipt",
+        InventoryTransactionModel.transaction_type == "FG_RECEIPT",
     )
     fg_receipts_1 = (await db_session.execute(fg_receipts_stmt)).scalars().all()
     count_1 = len(fg_receipts_1)
@@ -355,23 +341,17 @@ async def test_qc_approve_permission_enforced(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(seeded_materials["so_id"]),
-            "product_id": str(seeded_materials["fg_1"].id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     wo_id = uuid.UUID(wo_response.json()["id"])
     
-    complete_response = await async_client.post(
-        f"/api/v1/work-orders/{wo_id}/complete",
-        json={
-            "produced_quantity": 100,
-            "scrap_quantity": 0,
-        },
-        headers={"Authorization": f"Bearer {admin_token}"},
-    )
+    complete_response = await complete_for_qc(async_client, admin_token, wo_id, produced_quantity=100, scrap_quantity=0)
     assert complete_response.status_code in (200, 201)
     
     # Try to approve with insufficient permission
@@ -384,6 +364,7 @@ async def test_qc_approve_permission_enforced(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("entry_point", ["dashboard", "work_order"])
 async def test_qc_reject_rework_path(
     async_client: AsyncClient,
     db_session: AsyncSession,
@@ -391,52 +372,73 @@ async def test_qc_reject_rework_path(
     admin_user_id: uuid.UUID,
     admin_token: str,
     seeded_materials: dict,
+    entry_point: str,
 ):
-    """Test: Reject → rework path (WO returns to IN_PRODUCTION for rework)."""
+    """A rejected batch moves to rework and can return to the inspection queue."""
     # Create and advance WO to QC_PENDING
     wo_response = await async_client.post(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(seeded_materials["so_id"]),
-            "product_id": str(seeded_materials["fg_1"].id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     wo_id = uuid.UUID(wo_response.json()["id"])
     
-    complete_response = await async_client.post(
-        f"/api/v1/work-orders/{wo_id}/complete",
-        json={
-            "produced_quantity": 100,
-            "scrap_quantity": 0,
-        },
-        headers={"Authorization": f"Bearer {admin_token}"},
-    )
+    complete_response = await complete_for_qc(async_client, admin_token, wo_id, produced_quantity=100, scrap_quantity=0)
     assert complete_response.status_code in (200, 201)
     
-    # Reject for rework
-    reject_response = await async_client.post(
-        f"/api/v1/quality-control/reject",
-        json={
-            "work_order_id": str(wo_id),
-            "reason": "Minor defects detected",
-            "action": "rework",
-        },
-        headers={"Authorization": f"Bearer {admin_token}"},
-    )
-    assert reject_response.status_code in (200, 201)
-    
-    # Verify WO status changed to QC_REJECTED or REWORK
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    reason = "Minor defects detected"
+    if entry_point == "dashboard":
+        reject_path = "/api/v1/quality-control/reject"
+        reject_body = {"work_order_id": str(wo_id), "reason": reason}
+        rework_path = "/api/v1/quality-control/send-to-rework"
+        rework_body = {"work_order_id": str(wo_id), "rework_reason": "Correct the surface finish"}
+    else:
+        reject_path = f"/api/v1/work-orders/{wo_id}/qc/reject"
+        reject_body = {"reason": reason}
+        rework_path = f"/api/v1/work-orders/{wo_id}/qc/send-to-rework"
+        rework_body = {"remarks": "Correct the surface finish"}
+
+    rejected = await async_client.post(reject_path, json=reject_body, headers=headers)
+    assert rejected.status_code == 200, rejected.text
     wo = await db_session.get(WorkOrderModel, wo_id)
     await db_session.refresh(wo)
-    assert wo.status in (
-        WorkOrderStatus.QC_REJECTED.value,
-        "REWORK",
-        WorkOrderStatus.IN_PRODUCTION.value,
-    )
+    assert wo.status == WorkOrderStatus.QC_REJECTED.value
+
+    async def queue_ids(queue: str) -> set[str]:
+        response = await async_client.get(f"/api/v1/work-orders/qc/{queue}", headers=headers)
+        assert response.status_code == 200, response.text
+        return {item["work_order_id"] for item in response.json()}
+
+    assert str(wo_id) in await queue_ids("rejected-queue")
+    rework = await async_client.post(rework_path, json=rework_body, headers=headers)
+    assert rework.status_code == 200, rework.text
+    await db_session.refresh(wo)
+    assert wo.status == WorkOrderStatus.REWORK.value
+    assert str(wo_id) not in await queue_ids("rejected-queue")
+    assert str(wo_id) in await queue_ids("rework-queue")
+
+    inspection = (await db_session.scalars(select(QualityInspectionModel).where(
+        QualityInspectionModel.tenant_id == test_tenant_id,
+        QualityInspectionModel.reference_id == wo_id,
+    ))).one()
+    assert inspection.result == InspectionResult.FAILED.value
+    assert reason in inspection.remarks and "Correct the surface finish" in inspection.remarks
+
+    resubmitted = await async_client.post(f"/api/v1/work-orders/{wo_id}/complete", headers=headers)
+    assert resubmitted.status_code == 200, resubmitted.text
+    await db_session.refresh(wo)
+    assert wo.status == WorkOrderStatus.QC_PENDING.value
+    assert wo.produced_quantity == 100 and wo.scrap_quantity == 0
+    assert str(wo_id) in await queue_ids("inspection-queue")
+    assert str(wo_id) not in await queue_ids("rework-queue")
 
 
 @pytest.mark.asyncio
@@ -458,23 +460,17 @@ async def test_qc_reject_scrap_path(
         "/api/v1/work-orders",
         json={
             "sales_order_id": str(so_id),
-            "product_id": str(fg_material.id),
+            "product_id": str(seeded_materials["variant_id"]),
             "planned_quantity": 100,
             "bom_id": str(seeded_materials["bom_1"].id),
-            "estimated_completion_date": date.today().isoformat(),
+            "start_date": date.today().isoformat(),
+            "due_date": date.today().isoformat(),
         },
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     wo_id = uuid.UUID(wo_response.json()["id"])
     
-    complete_response = await async_client.post(
-        f"/api/v1/work-orders/{wo_id}/complete",
-        json={
-            "produced_quantity": 100,
-            "scrap_quantity": 0,
-        },
-        headers={"Authorization": f"Bearer {admin_token}"},
-    )
+    complete_response = await complete_for_qc(async_client, admin_token, wo_id, produced_quantity=100, scrap_quantity=0)
     assert complete_response.status_code in (200, 201)
     
     # Reject for scrap
@@ -489,6 +485,13 @@ async def test_qc_reject_scrap_path(
     )
     assert reject_response.status_code in (200, 201)
     
+    scrap_response = await async_client.post(
+        "/api/v1/quality-control/scrap",
+        json={"work_order_id": str(wo_id), "scrap_reason": "Critical defects"},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert scrap_response.status_code == 200, scrap_response.text
+
     # Verify WO status is CLOSED or REJECTED
     wo = await db_session.get(WorkOrderModel, wo_id)
     await db_session.refresh(wo)

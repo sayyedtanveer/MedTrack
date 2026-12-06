@@ -1,3 +1,4 @@
+from tests.unit.procurement.factories import receipt, receipt_line
 """
 Priority 2.6: Integration tests for 6-level PO pricing engine with all fallback scenarios.
 
@@ -59,7 +60,7 @@ async def po_pricing_engine(db_session: AsyncSession) -> POPricingEngine:
 @pytest.fixture
 async def test_tenant(db_session: AsyncSession) -> TenantModel:
     """Create test tenant."""
-    tenant = TenantModel(id=uuid4(), name="Test Tenant", is_deleted=False)
+    tenant = TenantModel(slug="test-" + uuid4().hex, status="active", id=uuid4(), name="Test Tenant", is_deleted=False)
     db_session.add(tenant)
     await db_session.flush()
     return tenant
@@ -68,13 +69,13 @@ async def test_tenant(db_session: AsyncSession) -> TenantModel:
 @pytest.fixture
 async def test_user(db_session: AsyncSession, test_tenant: TenantModel) -> UserModel:
     """Create test user."""
-    user = UserModel(
+    user = UserModel(first_name="Test", last_name="User", role="admin",
         id=uuid4(),
         tenant_id=test_tenant.id,
         email="test@example.com",
-        username="testuser",
-        full_name="Test User",
-        password_hash="hash",
+
+
+        hashed_password="hash",
         is_active=True,
         is_deleted=False,
     )
@@ -92,7 +93,7 @@ async def test_material(db_session: AsyncSession, test_tenant: TenantModel, test
         code="MAT-6LEVEL-001",
         name="Test Material for 6-Level Pricing",
         description="Material for testing all pricing levels",
-        unit_id=uuid4(),
+        base_unit_id=uuid4(),
         is_deleted=False,
         created_by=test_user.id,
         updated_by=test_user.id,
@@ -108,9 +109,9 @@ async def test_supplier(db_session: AsyncSession, test_tenant: TenantModel, test
     supplier = SupplierModel(
         id=uuid4(),
         tenant_id=test_tenant.id,
-        supplier_code="SUP-PRIMARY",
-        supplier_name="Primary Supplier",
-        supplier_type="VENDOR",
+        code="SUP-PRIMARY",
+        name="Primary Supplier",
+
         is_deleted=False,
         created_by=test_user.id,
         updated_by=test_user.id,
@@ -126,9 +127,9 @@ async def secondary_supplier(db_session: AsyncSession, test_tenant: TenantModel,
     supplier = SupplierModel(
         id=uuid4(),
         tenant_id=test_tenant.id,
-        supplier_code="SUP-SECONDARY",
-        supplier_name="Secondary Supplier",
-        supplier_type="VENDOR",
+        code="SUP-SECONDARY",
+        name="Secondary Supplier",
+
         is_deleted=False,
         created_by=test_user.id,
         updated_by=test_user.id,
@@ -153,12 +154,12 @@ class TestSixLevelPricingComplete:
     ):
         """Test when all 6 pricing levels are available - level 1 (agreement) should win."""
         # LEVEL 1: Active supplier agreement
-        agreement = SupplierPriceAgreementModel(
+        agreement = SupplierPriceAgreementModel(currency_code="INR",
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
             material_id=test_material.id,
-            agreed_price=Decimal("50.00"),  # Best price
+            base_price=Decimal("50.00"),  # Best price
             status="ACTIVE",
             effective_from=datetime.utcnow(),
             effective_to=datetime.utcnow() + timedelta(days=365),
@@ -170,22 +171,22 @@ class TestSixLevelPricingComplete:
         await db_session.flush()
 
         # LEVEL 2: Approved quotation
-        quotation = SupplierQuotationModel(
+        quotation = SupplierQuotationModel(quotation_number="QT-" + uuid4().hex[:12], quantity=100,
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
             material_id=test_material.id,
-            quoted_price=Decimal("55.00"),
+            unit_price=Decimal("55.00"),
             status="APPROVED",
             is_deleted=False,
-            created_by=test_user.id,
-            updated_by=test_user.id,
+
+
         )
         db_session.add(quotation)
         await db_session.flush()
 
         # LEVEL 3: Purchase history (same supplier)
-        grn = GoodsReceiptNoteModel(
+        grn = await receipt(db_session,
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
@@ -198,7 +199,7 @@ class TestSixLevelPricingComplete:
         db_session.add(grn)
         await db_session.flush()
 
-        grn_line = GRNLineModel(
+        grn_line = await receipt_line(db_session,
             id=uuid4(),
             tenant_id=test_tenant.id,
             grn_id=grn.id,
@@ -206,18 +207,18 @@ class TestSixLevelPricingComplete:
             received_quantity=Decimal("100"),
             unit_price=Decimal("60.00"),
             is_deleted=False,
-            created_by=test_user.id,
-            updated_by=test_user.id,
+
+
         )
         db_session.add(grn_line)
         await db_session.flush()
 
         # LEVEL 5: Approved standard cost
-        standard_cost = StandardCostRevisionModel(
+        standard_cost = StandardCostRevisionModel(requested_by=test_user.id, current_cost=0, reason="MANUAL_ADJUSTMENT",
             id=uuid4(),
             tenant_id=test_tenant.id,
             material_id=test_material.id,
-            standard_cost=Decimal("70.00"),
+            requested_cost=Decimal("70.00"),
             status="APPROVED",
             is_deleted=False,
             created_by=test_user.id,
@@ -251,18 +252,18 @@ class TestSixLevelPricingComplete:
     ):
         """Test fallback when level 1 (agreement) is not available."""
         # No agreement (level 1 skipped)
-        
+
         # LEVEL 2: Approved quotation
-        quotation = SupplierQuotationModel(
+        quotation = SupplierQuotationModel(quotation_number="QT-" + uuid4().hex[:12], quantity=100,
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
             material_id=test_material.id,
-            quoted_price=Decimal("55.00"),
+            unit_price=Decimal("55.00"),
             status="APPROVED",
             is_deleted=False,
-            created_by=test_user.id,
-            updated_by=test_user.id,
+
+
         )
         db_session.add(quotation)
         await db_session.flush()
@@ -293,9 +294,9 @@ class TestSixLevelPricingComplete:
         """Test fallback chain: no agreement, no quotation → use GRN → use standard cost."""
         # No agreement (level 1)
         # No quotation (level 2)
-        
+
         # LEVEL 3: Purchase history (same supplier)
-        grn = GoodsReceiptNoteModel(
+        grn = await receipt(db_session,
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
@@ -308,7 +309,7 @@ class TestSixLevelPricingComplete:
         db_session.add(grn)
         await db_session.flush()
 
-        grn_line = GRNLineModel(
+        grn_line = await receipt_line(db_session,
             id=uuid4(),
             tenant_id=test_tenant.id,
             grn_id=grn.id,
@@ -316,8 +317,8 @@ class TestSixLevelPricingComplete:
             received_quantity=Decimal("100"),
             unit_price=Decimal("60.00"),
             is_deleted=False,
-            created_by=test_user.id,
-            updated_by=test_user.id,
+
+
         )
         db_session.add(grn_line)
         await db_session.flush()
@@ -347,9 +348,9 @@ class TestSixLevelPricingComplete:
     ):
         """Test level 4: any supplier history for benchmarking."""
         # No pricing from primary supplier (levels 1-3)
-        
+
         # LEVEL 4: Purchase history from ANY supplier
-        grn_secondary = GoodsReceiptNoteModel(
+        grn_secondary = await receipt(db_session,
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=secondary_supplier.id,
@@ -362,7 +363,7 @@ class TestSixLevelPricingComplete:
         db_session.add(grn_secondary)
         await db_session.flush()
 
-        grn_line_secondary = GRNLineModel(
+        grn_line_secondary = await receipt_line(db_session,
             id=uuid4(),
             tenant_id=test_tenant.id,
             grn_id=grn_secondary.id,
@@ -370,8 +371,8 @@ class TestSixLevelPricingComplete:
             received_quantity=Decimal("50"),
             unit_price=Decimal("65.00"),
             is_deleted=False,
-            created_by=test_user.id,
-            updated_by=test_user.id,
+
+
         )
         db_session.add(grn_line_secondary)
         await db_session.flush()
@@ -400,13 +401,13 @@ class TestSixLevelPricingComplete:
     ):
         """Test level 5: fallback to approved standard cost."""
         # No pricing available (levels 1-4)
-        
+
         # LEVEL 5: Approved standard cost
-        standard_cost = StandardCostRevisionModel(
+        standard_cost = StandardCostRevisionModel(requested_by=test_user.id, current_cost=0, reason="MANUAL_ADJUSTMENT",
             id=uuid4(),
             tenant_id=test_tenant.id,
             material_id=test_material.id,
-            standard_cost=Decimal("70.00"),
+            requested_cost=Decimal("70.00"),
             status="APPROVED",
             is_deleted=False,
             created_by=test_user.id,
@@ -437,7 +438,7 @@ class TestSixLevelPricingComplete:
     ):
         """Test level 6: no pricing available - manual fallback."""
         # No pricing at any level (1-5)
-        
+
         pricing_result = await po_pricing_engine.get_pricing_suggestions(
             tenant_id=test_tenant.id,
             material_id=test_material.id,
@@ -463,14 +464,14 @@ class TestPricingPriority:
     ):
         """Test that most recent active agreement is selected."""
         now = datetime.utcnow()
-        
+
         # Older agreement
-        agreement_old = SupplierPriceAgreementModel(
+        agreement_old = SupplierPriceAgreementModel(currency_code="INR",
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
             material_id=test_material.id,
-            agreed_price=Decimal("52.00"),
+            base_price=Decimal("52.00"),
             status="ACTIVE",
             effective_from=now - timedelta(days=30),
             effective_to=now + timedelta(days=300),
@@ -482,12 +483,12 @@ class TestPricingPriority:
         db_session.add(agreement_old)
 
         # Newer agreement
-        agreement_new = SupplierPriceAgreementModel(
+        agreement_new = SupplierPriceAgreementModel(currency_code="INR",
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
             material_id=test_material.id,
-            agreed_price=Decimal("48.00"),
+            base_price=Decimal("48.00"),
             status="ACTIVE",
             effective_from=now - timedelta(days=5),
             effective_to=now + timedelta(days=360),
@@ -521,30 +522,30 @@ class TestPricingPriority:
     ):
         """Test that best (lowest) quotation price is selected."""
         # Quotation 1 (higher price)
-        quotation1 = SupplierQuotationModel(
+        quotation1 = SupplierQuotationModel(quotation_number="QT-" + uuid4().hex[:12], quantity=100,
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
             material_id=test_material.id,
-            quoted_price=Decimal("58.00"),
+            unit_price=Decimal("58.00"),
             status="APPROVED",
             is_deleted=False,
-            created_by=test_user.id,
-            updated_by=test_user.id,
+
+
         )
         db_session.add(quotation1)
 
         # Quotation 2 (lower price - should win)
-        quotation2 = SupplierQuotationModel(
+        quotation2 = SupplierQuotationModel(quotation_number="QT-" + uuid4().hex[:12], quantity=100,
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
             material_id=test_material.id,
-            quoted_price=Decimal("52.00"),
+            unit_price=Decimal("52.00"),
             status="APPROVED",
             is_deleted=False,
-            created_by=test_user.id,
-            updated_by=test_user.id,
+
+
         )
         db_session.add(quotation2)
         await db_session.flush()
@@ -575,30 +576,30 @@ class TestTenantIsolationInPricing:
     ):
         """Test that pricing from other tenants is not visible."""
         # Create another tenant
-        other_tenant = TenantModel(id=uuid4(), name="Other Tenant", is_deleted=False)
+        other_tenant = TenantModel(slug="test-" + uuid4().hex, status="active", id=uuid4(), name="Other Tenant", is_deleted=False)
         db_session.add(other_tenant)
         await db_session.flush()
 
         # Create agreement in other tenant
-        other_user = UserModel(
+        other_user = UserModel(first_name="Test", last_name="User", role="admin",
             id=uuid4(),
             tenant_id=other_tenant.id,
             email="other@example.com",
-            username="otheruser",
-            full_name="Other User",
-            password_hash="hash",
+
+
+            hashed_password="hash",
             is_active=True,
             is_deleted=False,
         )
         db_session.add(other_user)
         await db_session.flush()
 
-        other_agreement = SupplierPriceAgreementModel(
+        other_agreement = SupplierPriceAgreementModel(currency_code="INR",
             id=uuid4(),
             tenant_id=other_tenant.id,  # Different tenant!
             supplier_id=test_supplier.id,
             material_id=test_material.id,
-            agreed_price=Decimal("30.00"),  # Much cheaper
+            base_price=Decimal("30.00"),  # Much cheaper
             status="ACTIVE",
             effective_from=datetime.utcnow(),
             effective_to=datetime.utcnow() + timedelta(days=365),
@@ -643,12 +644,12 @@ class TestConfidenceLevels:
         }
 
         # Test level 1 (HIGH confidence)
-        agreement = SupplierPriceAgreementModel(
+        agreement = SupplierPriceAgreementModel(currency_code="INR",
             id=uuid4(),
             tenant_id=test_tenant.id,
             supplier_id=test_supplier.id,
             material_id=test_material.id,
-            agreed_price=Decimal("50.00"),
+            base_price=Decimal("50.00"),
             status="ACTIVE",
             effective_from=datetime.utcnow(),
             effective_to=datetime.utcnow() + timedelta(days=365),

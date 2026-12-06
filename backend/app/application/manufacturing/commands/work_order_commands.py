@@ -38,6 +38,9 @@ class CreateWorkOrderCommand(BaseModel):
     sales_order_line_id: Optional[uuid.UUID] = None
     notes: Optional[str] = None
     created_by: uuid.UUID
+    document_permission_confirmed: bool = False
+    document_revision_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    die_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
 
     # Backward compatibility for older/incorrect E2E payloads:
     # - quantity -> planned_quantity

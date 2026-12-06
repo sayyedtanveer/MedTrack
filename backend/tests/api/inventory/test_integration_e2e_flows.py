@@ -18,6 +18,22 @@ def _unique_suffix() -> str:
     return uuid.uuid4().hex[:6].upper()
 
 
+@pytest.fixture
+async def opening_stock_location(db_session, test_tenant_id: uuid.UUID) -> str:
+    from backend.app.infrastructure.persistence.models.location_model import LocationModel
+
+    location = LocationModel(
+        id=uuid.uuid4(),
+        tenant_id=test_tenant_id,
+        name=f"Opening stock warehouse {_unique_suffix()}",
+        type="warehouse",
+        is_active=True,
+    )
+    db_session.add(location)
+    await db_session.commit()
+    return str(location.id)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Test: Reorder notification end-to-end flow
 # Create material with reorder_level, add stock above threshold, then remove
@@ -31,6 +47,7 @@ def _unique_suffix() -> str:
 @pytest.mark.asyncio
 async def test_reorder_notification_created_when_stock_crosses_threshold(
     authenticated_async_client: AsyncClient,
+    opening_stock_location: str,
 ):
     """E2E: remove stock to cross reorder threshold → verify notification created via API."""
     suffix = _unique_suffix()
@@ -44,6 +61,7 @@ async def test_reorder_notification_created_when_stock_crosses_threshold(
             "material_type": "raw",
             "reorder_level": reorder_level,
             "opening_stock": "100",
+            "location_id": opening_stock_location,
         },
     )
     assert create_resp.status_code == 201, create_resp.text
@@ -99,6 +117,7 @@ async def test_reorder_notification_created_when_stock_crosses_threshold(
 @pytest.mark.asyncio
 async def test_no_duplicate_notification_when_stock_already_below_threshold(
     authenticated_async_client: AsyncClient,
+    opening_stock_location: str,
 ):
     """E2E: Once stock is below reorder level, further reductions do NOT create duplicate notifications."""
     suffix = _unique_suffix()
@@ -111,6 +130,7 @@ async def test_no_duplicate_notification_when_stock_already_below_threshold(
             "material_type": "raw",
             "reorder_level": "50",
             "opening_stock": "100",
+            "location_id": opening_stock_location,
         },
     )
     assert create_resp.status_code == 201, create_resp.text

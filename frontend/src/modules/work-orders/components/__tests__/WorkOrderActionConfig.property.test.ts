@@ -58,9 +58,9 @@ describe('Property 2: Work Order Status-to-Action Mapping', () => {
     expect(actions[0].actionKey).toBe('release');
   });
 
-  it('RELEASED and MATERIAL_PENDING show no action buttons', () => {
+  it('RELEASED has no action and MATERIAL_PENDING can allocate materials', () => {
     expect(WO_STATUS_ACTIONS['RELEASED']).toHaveLength(0);
-    expect(WO_STATUS_ACTIONS['MATERIAL_PENDING']).toHaveLength(0);
+    expect(WO_STATUS_ACTIONS['MATERIAL_PENDING'].map(action => action.actionKey)).toEqual(['allocate_materials']);
   });
 
   it('MATERIAL_RESERVED shows no action buttons (materials table with Issue buttons per line)', () => {

@@ -24,9 +24,7 @@ export function ImageGallery({ template_id, variant_id, canEdit = true }: ImageG
     queryKey,
     queryFn: () =>
       variant_id
-        // @ts-ignore
         ? productService.getVariantImages(variant_id)
-        // @ts-ignore
         : productService.getTemplateImages(template_id),
   })
 
@@ -34,10 +32,8 @@ export function ImageGallery({ template_id, variant_id, canEdit = true }: ImageG
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
       if (variant_id) {
-        // @ts-ignore
         return productService.uploadVariantImage(template_id, variant_id, file)
       } else {
-        // @ts-ignore
         return productService.uploadTemplateImage(template_id, file)
       }
     },

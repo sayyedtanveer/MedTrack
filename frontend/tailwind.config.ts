@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss"
+import animate from "tailwindcss-animate"
 import { colors as tokenColors, typography, spacing as tokenSpacing, borders, shadows } from './src/tokens'
 
 const config = {
@@ -112,7 +113,7 @@ const config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [animate],
 } satisfies Config
 
 export default config

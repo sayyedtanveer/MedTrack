@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
+import { isAxiosError } from 'axios';
+import { extractErrorMessage } from '@/services/api-client';
 import { useNavigate, useParams } from 'react-router-dom';
 import { REALTIME_EVENT_NAME } from '@/components/notifications/RealtimeNotificationsBridge';
 import workOrderService, {
   type WorkOrderDetail,
   type WorkOrderMaterial,
   type JobCard,
+  type MaterialAvailabilityPreview,
 } from '@/services/work-order.service';
 import { documentService } from '@/services/document.service';
 import { auditService } from '@/services/audit.service';
@@ -32,6 +35,7 @@ export default function WorkOrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const [now] = useState(Date.now);
   const [wo, setWo] = useState<WorkOrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +69,7 @@ export default function WorkOrderDetailPage() {
   const [reworkCount, setReworkCount] = useState(0);
 
   // Material availability preview for pending state
-  const [availabilityPreview, setAvailabilityPreview] = useState<any>(null);
+  const [availabilityPreview, setAvailabilityPreview] = useState<MaterialAvailabilityPreview | null>(null);
 
   const { isAdmin, isQc, isOperator, isManager } = usePermissions();
 
@@ -159,7 +163,7 @@ export default function WorkOrderDetailPage() {
         case 'release':
           await workOrderService.release(id);
           break;
-        case 'allocate_materials':
+        case 'allocate_materials': {
           const { data: allocateRes } = await workOrderService.allocateMaterials(id);
           if (allocateRes.status === 'MATERIAL_PENDING') {
             toast({ title: 'Allocation Incomplete', description: 'Insufficient stock in warehouse to allocate all materials. Please add stock.', variant: 'destructive' });
@@ -167,6 +171,7 @@ export default function WorkOrderDetailPage() {
             toast({ title: 'Materials Allocated', description: 'Stock has been successfully reserved for this work order.' });
           }
           break;
+        }
         case 'start':
           await workOrderService.start(id);
           break;
@@ -195,7 +200,7 @@ export default function WorkOrderDetailPage() {
           break;
         case 'start_rework':
           // Rework production uses same form as regular production
-          toast({ title: 'Rework Production', description: 'Use the production form below to record rework quantities.' });
+          document.getElementById('wo-production-form')?.scrollIntoView({ block: 'start' });
           setActionPending(false);
           return;
         case 'resume':
@@ -213,10 +218,10 @@ export default function WorkOrderDetailPage() {
         void load();
       }, 500);
       
-    } catch (e: any) {
-      const msg = e?.response?.data?.error_code === 'MATERIAL_NOT_ISSUED'
+    } catch (e) {
+      const msg = isAxiosError(e) && e.response?.data?.error_code === 'MATERIAL_NOT_ISSUED'
         ? 'Record production before completing this work order.'
-        : e?.response?.data?.message || 'Action failed.';
+        : isAxiosError(e) ? extractErrorMessage(e) : 'Action failed.';
       setError(msg);
       toast({ 
         title: 'Action Failed', 
@@ -250,8 +255,8 @@ export default function WorkOrderDetailPage() {
       setTimeout(() => {
         void load();
       }, 500);
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || 'Failed to reject QC.';
+    } catch (e) {
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to reject QC.';
       setError(msg);
       toast({ title: 'QC Reject Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -281,8 +286,8 @@ export default function WorkOrderDetailPage() {
       setTimeout(() => {
         void load();
       }, 500);
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || 'Failed to scrap batch.';
+    } catch (e) {
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to scrap batch.';
       setError(msg);
       toast({ title: 'Scrap Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -304,8 +309,8 @@ export default function WorkOrderDetailPage() {
       setHoldDialogOpen(false);
       setHoldReason('');
       setTimeout(() => void load(), 500);
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || 'Failed to put work order on hold.';
+    } catch (e) {
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to put work order on hold.';
       setError(msg);
       toast({ title: 'Hold Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -324,8 +329,8 @@ export default function WorkOrderDetailPage() {
       setCancelDialogOpen(false);
       setCancelReason('');
       setTimeout(() => void load(), 500);
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || 'Failed to cancel work order.';
+    } catch (e) {
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to cancel work order.';
       setError(msg);
       toast({ title: 'Cancel Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -358,12 +363,12 @@ export default function WorkOrderDetailPage() {
       setTimeout(() => {
         void load(true);
       }, 500);
-    } catch (e: any) {
-      const msg = e?.response?.data?.error_code === 'INSUFFICIENT_STOCK'
+    } catch (e) {
+      const msg = isAxiosError(e) && e.response?.data?.error_code === 'INSUFFICIENT_STOCK'
         ? 'Insufficient stock available for this material.'
-        : e?.response?.data?.error_code === 'INVALID_STATUS_TRANSITION'
+        : isAxiosError(e) && e.response?.data?.error_code === 'INVALID_STATUS_TRANSITION'
         ? 'Work order is not in the correct status for material issue.'
-        : e?.response?.data?.message || 'Failed to issue material.';
+        : isAxiosError(e) ? extractErrorMessage(e) : 'Failed to issue material.';
       setError(msg);
       toast({ title: 'Material Issue Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -405,7 +410,7 @@ export default function WorkOrderDetailPage() {
         produced_quantity: producedQuantity,
         scrap_quantity: scrapQuantity,
         notes: productionDraft.notes.trim() || undefined,
-      } as any);
+      });
       // Clear form on success (Requirement 8.2)
       setProductionDraft({
         produced_quantity: '',
@@ -414,9 +419,9 @@ export default function WorkOrderDetailPage() {
       });
       toast({ title: 'Production Recorded', description: 'Production quantities have been saved successfully.' });
       await load();
-    } catch (e: any) {
+    } catch (e) {
       // Preserve form on failure (Requirement 8.3)
-      const msg = e?.response?.data?.message || 'Failed to record production.';
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to record production.';
       setError(msg);
       toast({ title: 'Production Recording Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -442,8 +447,8 @@ export default function WorkOrderDetailPage() {
       setTimeout(() => {
         void load();
       }, 500);
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || 'Failed to submit for QC.';
+    } catch (e) {
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to submit for QC.';
       setError(msg);
       toast({ title: 'QC Submission Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -464,8 +469,8 @@ export default function WorkOrderDetailPage() {
       // Download the PDF
       await documentService.downloadDocumentByUrl(document.id, `WO-${wo?.wo_number}.pdf`);
       toast({ title: 'Success', description: 'Work Order downloaded successfully' });
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || 'Failed to generate PDF.';
+    } catch (e) {
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to generate PDF.';
       setError(msg);
       toast({ title: 'Download Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -484,8 +489,8 @@ export default function WorkOrderDetailPage() {
     try {
       await documentService.downloadBomDocumentByUrl(id, `WO-${wo?.wo_number}-BOM.pdf`);
       toast({ title: 'Success', description: 'Work Order + BOM downloaded successfully' });
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || 'Failed to generate BOM PDF.';
+    } catch (e) {
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to generate BOM PDF.';
       setError(msg);
       toast({ title: 'Download Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -507,8 +512,8 @@ export default function WorkOrderDetailPage() {
       // Download the PDF package
       await documentService.downloadDocumentPackageByUrl(document.id, `WO-${wo?.wo_number}-Package.zip`);
       toast({ title: 'Success', description: 'Work Order Package downloaded successfully' });
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || 'Failed to generate PDF Package.';
+    } catch (e) {
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to generate PDF Package.';
       setError(msg);
       toast({ title: 'Download Failed', description: msg, variant: 'destructive' });
     } finally {
@@ -532,8 +537,8 @@ export default function WorkOrderDetailPage() {
           printWindow.print();
         };
       }
-    } catch (e: any) {
-      const msg = e?.response?.data?.message || 'Failed to generate PDF for printing.';
+    } catch (e) {
+      const msg = isAxiosError(e) ? extractErrorMessage(e) : 'Failed to generate PDF for printing.';
       setError(msg);
     } finally {
       setDocumentLoading(false);
@@ -730,8 +735,8 @@ export default function WorkOrderDetailPage() {
                 {actionPending ? '…' : a.label}
               </AssistantButton>
             ))}
-            {/* Submit for QC - shown when IN_PRODUCTION and has produced qty */}
-            {wo.status === 'IN_PRODUCTION' && Number(wo.produced_quantity) > 0 && (!wo.job_cards || wo.job_cards.length === 0 || wo.job_cards.every((jc: JobCard) => jc.status === 'DONE')) && (isAdmin() || isOperator() || isManager()) && (
+            {/* Submit a produced batch for initial inspection or reinspection. */}
+            {(wo.status === 'IN_PRODUCTION' || wo.status === 'REWORK') && Number(wo.produced_quantity) > 0 && (!wo.job_cards || wo.job_cards.length === 0 || wo.job_cards.every((jc: JobCard) => jc.status === 'DONE')) && (isAdmin() || isOperator() || isManager()) && (
               <AssistantButton
                 id="btn-wo-submit-qc"
                 onClick={handleSubmitForQC}
@@ -808,7 +813,7 @@ export default function WorkOrderDetailPage() {
               </p>
               {wo.hold_started_at && (
                 <p className="text-xs text-rose-600 mt-1">
-                  On hold since: {new Date(wo.hold_started_at).toLocaleString()} ({Math.floor((Date.now() - new Date(wo.hold_started_at).getTime()) / (1000 * 60 * 60))} hours ago)
+                  On hold since: {new Date(wo.hold_started_at).toLocaleString()} ({Math.floor((now - new Date(wo.hold_started_at).getTime()) / (1000 * 60 * 60))} hours ago)
                 </p>
               )}
             </div>
@@ -838,7 +843,7 @@ export default function WorkOrderDetailPage() {
               {wo.materials.map((m: WorkOrderMaterial) => {
                 const remaining = Number(m.required_quantity) - Number(m.issued_quantity);
                 const canIssue = remaining > 0 && wo.status === 'MATERIAL_RESERVED';
-                const availLine = availabilityPreview?.lines?.find((l: any) => l.material_id === m.material_id);
+                const availLine = availabilityPreview?.lines?.find((l) => l.material_id === m.material_id);
                 
                 return (
                   <tr key={m.id}>
@@ -896,7 +901,7 @@ export default function WorkOrderDetailPage() {
 
       {/* Production Recording UI (Requirement 10.4) */}
       {(wo.status === 'IN_PRODUCTION' || wo.status === 'MATERIAL_ISSUED' || wo.status === 'REWORK') && (
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+        <div id="wo-production-form" className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
           <div className="flex items-start justify-between gap-4 flex-wrap">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">

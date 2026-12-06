@@ -60,6 +60,7 @@ async def _seed_finance_context(db_session, test_container):
             name="Finance Tenant",
             slug=f"finance-{uuid.uuid4().hex[:8]}",
             plan="growth",
+            status="active",
             is_active=True,
             is_deleted=False,
             currency_code="INR",

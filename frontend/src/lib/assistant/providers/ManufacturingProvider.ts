@@ -3,14 +3,13 @@ import { buildManufacturingProgress } from '../definitions/ManufacturingWorkflow
 
 interface ManufacturingConditions {
   canAllocateMaterials: boolean;
-  fgReceived: boolean;
-  qcApproved: boolean;
   blockers: AssistantBlocker[];
 }
 
 export class ManufacturingProvider implements IAssistantProvider<any> {
   canHandle(entity: any): boolean {
-    return entity && 'work_order_number' in entity && 'produced_quantity' in entity;
+    return entity && entity.type !== 'qc_batch' && 'id' in entity &&
+      ('wo_number' in entity || 'work_order_number' in entity) && 'produced_quantity' in entity;
   }
 
   private evaluateConditions(workOrder: any): ManufacturingConditions {
@@ -50,8 +49,6 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
 
     return {
       canAllocateMaterials,
-      fgReceived: workOrder.status === 'FG_RECEIVED' || workOrder.status === 'COMPLETED',
-      qcApproved: workOrder.status === 'QC_APPROVED' || workOrder.status === 'FG_RECEIVED' || workOrder.status === 'COMPLETED',
       blockers
     };
   }
@@ -59,6 +56,7 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
   getGuidance(workOrder: any): AssistantGuidance | null {
     if (!workOrder) return null;
 
+    const orderNumber = workOrder.wo_number || workOrder.work_order_number || '';
     const conditions = this.evaluateConditions(workOrder);
     let guidance: Partial<AssistantGuidance> | null = null;
 
@@ -67,8 +65,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
         guidance = {
           currentStage: 'Planning',
           completedStages: [],
-          recommendedAction: `Release Work Order ${workOrder.work_order_number || ''}`,
-          reason: `Work Order ${workOrder.work_order_number || ''} is planned. Release it to request materials from the warehouse.`,
+          recommendedAction: `Release Work Order ${orderNumber}`,
+          reason: `Work Order ${orderNumber} is planned. Release it to request materials from the warehouse.`,
           priority: 'high',
           progress: buildManufacturingProgress('planning', []),
           actionId: AssistantAction.RELEASE_WO,
@@ -83,8 +81,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
           guidance = {
             currentStage: 'Materials Ready',
             completedStages: ['planning'],
-            recommendedAction: `Allocate Materials for ${workOrder.work_order_number || ''}`,
-            reason: `All required materials for ${workOrder.work_order_number || ''} are available in inventory. Allocate them to reserve the stock.`,
+            recommendedAction: `Allocate Materials for ${orderNumber}`,
+            reason: `All required materials for ${orderNumber} are available in inventory. Allocate them to reserve the stock.`,
             priority: 'high',
             progress: buildManufacturingProgress('materials', ['planning']),
             actionId: AssistantAction.ALLOCATE_MATERIALS,
@@ -95,8 +93,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
           guidance = {
             currentStage: 'Materials Ready',
             completedStages: ['planning'],
-            recommendedAction: `Review Shortage for ${workOrder.work_order_number || ''}`,
-            reason: `Materials for ${workOrder.work_order_number || ''} cannot be allocated due to insufficient inventory.`,
+            recommendedAction: `Review Shortage for ${orderNumber}`,
+            reason: `Materials for ${orderNumber} cannot be allocated due to insufficient inventory.`,
             priority: 'medium',
             progress: buildManufacturingProgress('materials', ['planning']),
             actionId: AssistantAction.REVIEW_MATERIAL_SHORTAGE,
@@ -110,8 +108,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
         guidance = {
           currentStage: 'Materials Ready',
           completedStages: ['planning'],
-          recommendedAction: `Start Production on ${workOrder.work_order_number || ''}`,
-          reason: `Materials have been issued for ${workOrder.work_order_number || ''}. The shop floor can begin manufacturing.`,
+          recommendedAction: `Start Production on ${orderNumber}`,
+          reason: `Materials have been issued for ${orderNumber}. The shop floor can begin manufacturing.`,
           priority: 'high',
           progress: buildManufacturingProgress('materials', ['planning']),
           actionId: AssistantAction.START_PRODUCTION,
@@ -126,8 +124,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
           guidance = {
             currentStage: 'Production',
             completedStages: ['planning', 'materials'],
-            recommendedAction: `Complete Production for ${workOrder.work_order_number || ''}`,
-            reason: `Production of ${workOrder.work_order_number || ''} is running smoothly. Log your output when finished to trigger QC.`,
+            recommendedAction: `Complete Production for ${orderNumber}`,
+            reason: `Production of ${orderNumber} is running smoothly. Log your output when finished to trigger QC.`,
             priority: 'medium',
             progress: buildManufacturingProgress('production', ['planning', 'materials']),
             actionId: AssistantAction.COMPLETE_PRODUCTION,
@@ -138,8 +136,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
           guidance = {
             currentStage: 'Production',
             completedStages: ['planning', 'materials'],
-            recommendedAction: `Review Blockers for ${workOrder.work_order_number || ''}`,
-            reason: `Production of ${workOrder.work_order_number || ''} cannot continue due to active blockers.`,
+            recommendedAction: `Review Blockers for ${orderNumber}`,
+            reason: `Production of ${orderNumber} cannot continue due to active blockers.`,
             priority: 'critical',
             progress: buildManufacturingProgress('production', ['planning', 'materials']),
             actionId: AssistantAction.REVIEW_BLOCKERS,
@@ -153,8 +151,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
         guidance = {
           currentStage: 'Production',
           completedStages: ['planning', 'materials'],
-          recommendedAction: `Resume Production on ${workOrder.work_order_number || ''}`,
-          reason: `Resolve the blockers on ${workOrder.work_order_number || ''} to resume normal operations.`,
+          recommendedAction: `Resume Production on ${orderNumber}`,
+          reason: `Resolve the blockers on ${orderNumber} to resume normal operations.`,
           priority: 'high',
           progress: buildManufacturingProgress('production', ['planning', 'materials']),
           actionId: AssistantAction.RESUME_PRODUCTION,
@@ -166,8 +164,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
         guidance = {
           currentStage: 'Quality',
           completedStages: ['planning', 'materials', 'production'],
-          recommendedAction: `Go to QC for ${workOrder.work_order_number || ''}`,
-          reason: `Production is finished for ${workOrder.work_order_number || ''}. Awaiting quality inspection before goods can be received.`,
+          recommendedAction: `Go to QC for ${orderNumber}`,
+          reason: `Production is finished for ${orderNumber}. Awaiting quality inspection before goods can be received.`,
           priority: 'medium',
           progress: buildManufacturingProgress('quality', ['planning', 'materials', 'production']),
           actionId: AssistantAction.GO_TO_QUALITY,
@@ -179,8 +177,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
         guidance = {
           currentStage: 'Quality',
           completedStages: ['planning', 'materials', 'production'],
-          recommendedAction: `Receive FG for ${workOrder.work_order_number || ''}`,
-          reason: `Quality has been approved for ${workOrder.work_order_number || ''}. Receive the items into the warehouse.`,
+          recommendedAction: `Receive FG for ${orderNumber}`,
+          reason: `Quality has been approved for ${orderNumber}. Receive the items into the warehouse.`,
           priority: 'high',
           progress: buildManufacturingProgress('quality', ['planning', 'materials', 'production']),
           actionId: AssistantAction.RECEIVE_FG,
@@ -190,30 +188,28 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
         break;
 
       case 'FG_RECEIVED':
-        if (conditions.fgReceived) {
-          guidance = {
-            currentStage: 'Done',
-            completedStages: ['planning', 'materials', 'production', 'quality'],
-            recommendedAction: `Complete Work Order ${workOrder.work_order_number || ''}`,
-            reason: `Finished Goods for ${workOrder.work_order_number || ''} are in the warehouse. Mark the Work Order as completed.`,
-            priority: 'medium',
-            progress: buildManufacturingProgress('completed', ['planning', 'materials', 'production', 'quality']),
-            actionId: AssistantAction.COMPLETE_WO,
-            pulseActionId: 'complete',
-            route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id }
-          };
-        } else {
-          guidance = {
-            currentStage: 'Quality',
-            completedStages: ['planning', 'materials', 'production'],
-            recommendedAction: 'Receive Finished Goods',
-            reason: 'System state inconsistency: Goods not fully received yet.',
-            priority: 'high',
-            progress: buildManufacturingProgress('quality', ['planning', 'materials', 'production']),
-            actionId: AssistantAction.RECEIVE_FG,
-            pulseActionId: 'receive_fg'
-          };
-        }
+        guidance = {
+          currentStage: 'Finished Goods Received',
+          completedStages: ['planning', 'materials', 'production', 'quality'],
+          recommendedAction: workOrder.sales_order_id
+            ? `Review Sales Order for ${orderNumber}`
+            : `Complete Work Order ${orderNumber}`,
+          reason: workOrder.sales_order_id
+            ? 'Finished goods were received. Open the linked sales order to complete the ready products and check dispatch readiness.'
+            : 'Finished goods were received. Complete the work order.',
+          priority: 'medium',
+          progress: buildManufacturingProgress('completed', ['planning', 'materials', 'production', 'quality']),
+          ...(workOrder.sales_order_id
+            ? {
+                actionId: AssistantAction.REVIEW_SALES_ORDER,
+                route: { module: 'Sales', destination: 'SalesOrderDetail', id: workOrder.sales_order_id }
+              }
+            : {
+                actionId: AssistantAction.COMPLETE_WO,
+                pulseActionId: 'complete',
+                route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id }
+              })
+        };
         break;
 
       case 'COMPLETED':

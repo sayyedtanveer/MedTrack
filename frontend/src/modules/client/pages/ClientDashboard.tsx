@@ -48,9 +48,11 @@ export default function ClientDashboard() {
 
       {dashboard?.credit.is_low_credit && (
         <Alert>
-          <AlertTitle>Low remaining credit</AlertTitle>
+          <AlertTitle>{dashboard.credit.is_over_limit ? "Credit limit exceeded" : "Low remaining credit"}</AlertTitle>
           <AlertDescription>
-            You have {formatCurrency(dashboard.credit.credit_remaining)} left before your next order starts pushing against the credit ceiling.
+            {dashboard.credit.is_over_limit
+              ? `Your credit usage is ${formatCurrency(Math.abs(dashboard.credit.credit_remaining ?? 0))} over the limit.`
+              : `You have ${formatCurrency(dashboard.credit.credit_remaining)} of available credit.`}
           </AlertDescription>
         </Alert>
       )}

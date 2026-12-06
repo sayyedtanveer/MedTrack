@@ -11,7 +11,12 @@ from backend.app.infrastructure.logging.logger import get_logger
 logger = get_logger(__name__)
 
 _SKIP_PATHS = {"/health", "/docs", "/redoc", "/openapi.json"}
-_CLIENT_ALLOWED_PREFIXES = ("/api/v1/client",)
+_CLIENT_ALLOWED_PREFIXES = (
+    "/api/v1/client",
+    "/api/v1/auth",
+    "/api/v1/sales/resources",
+    "/api/v1/users/me",
+)
 
 
 class TenantMiddleware(BaseHTTPMiddleware):

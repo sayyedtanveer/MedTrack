@@ -215,6 +215,7 @@ class DeliveryService:
             await WorkflowOrchestrationService(self.session).on_order_delivered(
                 tenant_id=tenant_id,
                 sales_order_id=order.id,
+                delivered_by=delivered_by,
             )
             return await self.get(tenant_id, delivery_id)
 

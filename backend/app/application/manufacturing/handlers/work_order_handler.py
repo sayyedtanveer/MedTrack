@@ -158,6 +158,8 @@ class WorkOrderHandler:
             # Snapshot BOM lines → work_order_materials (with line association)
             for bom_line in bom.lines:
                 if bom_line.material_id and not bom_line.is_deleted:
+                    if bom_line.unit_id is None:
+                        raise ValueError("Select a unit of measure for every raw material in the BOM before creating a work order")
                     scrap_factor = (
                         Decimal(str(getattr(bom_line, "scrap_percentage", 0) or 0)) / Decimal("100")
                     )
@@ -190,6 +192,12 @@ class WorkOrderHandler:
 
         # Keep the freshly snapshotted materials visible for same-transaction release planning.
         await self._session.flush()
+
+        # Resources are linked in the same transaction as the new order.
+        if cmd.document_revision_ids or cmd.die_ids:
+            from backend.app.application.manufacturing.services.work_order_resources_service import WorkOrderResourcesService
+            await WorkOrderResourcesService(self._session).attach(cmd.tenant_id, cmd.created_by, wo.id,
+                cmd.document_revision_ids, cmd.die_ids, cmd.document_permission_confirmed)
 
         # ── Auto-trigger MRP ─────────────────────────────────────────────────
         await self._trigger_mrp(tenant_id=cmd.tenant_id)
@@ -567,7 +575,7 @@ class WorkOrderHandler:
         from backend.app.domain.manufacturing.exceptions import MaterialNotIssuedError
         
         # The frontend calls /complete to Submit for QC
-        if entity.status == WorkOrderStatus.IN_PRODUCTION:
+        if entity.status in (WorkOrderStatus.IN_PRODUCTION, WorkOrderStatus.REWORK):
             if wo.produced_quantity <= 0:
                 raise MaterialNotIssuedError("Cannot submit for QC: no production has been recorded.")
 
@@ -704,21 +712,26 @@ class WorkOrderHandler:
         )
 
     async def handle_qc_reject(self, cmd: QCRejectCommand) -> None:
-        """Reject QC inspection and transition to REWORK or REJECTED."""
-        wo = await self._get_wo(cmd.work_order_id, cmd.tenant_id)
-        entity = self._to_entity(wo)
+        """Record a failed inspection and optionally schedule rework."""
+        from backend.app.application.quality.commands.qc_commands import RejectInspectionCommand
+        from backend.app.application.quality.handlers.qc_handler import QCHandler
 
-        if entity.status != WorkOrderStatus.QC_PENDING:
-            from backend.app.domain.manufacturing.entities.work_order import InvalidStatusTransitionError
-            raise InvalidStatusTransitionError(
-                f"Cannot reject QC: WO must be in QC_PENDING status, current: {entity.status}"
-            )
-
+        inspection = await QCHandler(self._session).reject_inspection(RejectInspectionCommand(
+            tenant_id=cmd.tenant_id,
+            work_order_id=cmd.work_order_id,
+            inspector_id=cmd.rejected_by,
+            inspection_date=datetime.now(timezone.utc).date(),
+            reason=cmd.reason,
+            rework_required=cmd.send_to_rework,
+        ))
         if cmd.send_to_rework:
-            wo.status = WorkOrderStatus.REWORK.value
-        else:
-            wo.status = WorkOrderStatus.REJECTED.value
-        wo.updated_at = datetime.now(timezone.utc)
+            await self.handle_qc_send_to_rework(QCSendToReworkCommand(
+                tenant_id=cmd.tenant_id,
+                work_order_id=cmd.work_order_id,
+                sent_by=cmd.rejected_by,
+                remarks=cmd.reason,
+            ))
+        wo = await self._get_wo(inspection.reference_id, cmd.tenant_id)
 
         # Notify production supervisor about QC failure (Req 23.3)
         try:
@@ -734,18 +747,16 @@ class WorkOrderHandler:
             logger.warning("Failed to send qc_failed notification", extra={"error": str(e)})
 
     async def handle_qc_send_to_rework(self, cmd: QCSendToReworkCommand) -> None:
-        """Send rejected WO to rework."""
-        wo = await self._get_wo(cmd.work_order_id, cmd.tenant_id)
-        entity = self._to_entity(wo)
+        """Send a QC-rejected work order to rework."""
+        from backend.app.application.quality.commands.qc_commands import SendToReworkCommand
+        from backend.app.application.quality.handlers.qc_handler import QCHandler
 
-        if entity.status != WorkOrderStatus.REJECTED:
-            from backend.app.domain.manufacturing.entities.work_order import InvalidStatusTransitionError
-            raise InvalidStatusTransitionError(
-                f"Cannot send to rework: WO must be in REJECTED status, current: {entity.status}"
-            )
-
-        wo.status = WorkOrderStatus.REWORK.value
-        wo.updated_at = datetime.now(timezone.utc)
+        await QCHandler(self._session).send_to_rework(SendToReworkCommand(
+            tenant_id=cmd.tenant_id,
+            work_order_id=cmd.work_order_id,
+            inspector_id=cmd.sent_by,
+            rework_reason=cmd.remarks or "",
+        ))
 
     async def handle_fg_receive(self, cmd: FGReceiveCommand) -> None:
         """Receive finished goods after QC approval and transition to COMPLETED."""

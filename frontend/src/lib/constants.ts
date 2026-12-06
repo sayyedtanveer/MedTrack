@@ -114,6 +114,18 @@ export const NAV_ITEMS: NavItem[] = [
         roles: WORK_ORDER_ROLES,
       },
       {
+        title: "Die Master",
+        href: "/dies",
+        icon: Layers,
+        roles: WORK_ORDER_ROLES,
+      },
+      {
+        title: "Design Library",
+        href: "/design-library",
+        icon: FileText,
+        roles: [UserRole.ADMIN, UserRole.TENANT_ADMIN],
+      },
+      {
         title: "Planner Dashboard",
         href: "/work-orders/planner",
         icon: CalendarDays,

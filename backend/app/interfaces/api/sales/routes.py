@@ -5,10 +5,13 @@ from __future__ import annotations
 import logging
 from datetime import date
 from typing import Optional
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status, UploadFile, File, Form
+from fastapi.responses import Response
 from sqlalchemy import func, or_, select
+from backend.app.domain.sales.entities.sales_order import InvalidStatusTransitionError
 
 from backend.app.domain.sales.repositories.client_repository import ClientRepository
 from backend.app.domain.sales.repositories.sales_order_repository import SalesOrderRepository
@@ -49,6 +52,9 @@ from backend.app.interfaces.api.sales.schemas import (
     SalesOrderResponse,
     SalesOrderListResponse,
     SalesOrderLineCreateRequest,
+    SalesOrderResourcesUpdateRequest,
+    SalesResourceDiePage,
+    SalesResourceDocumentPage,
     ApplyDiscountRequest,
     ApprovalActionRequest,
     ConfirmOrderRequest,
@@ -769,6 +775,90 @@ async def check_client_credit(
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Credit check failed")
 
 
+# ==================== SALES ORDER RESOURCES (DOCS & DESIGN + DIES) ====================
+
+@router.get("/resources/documents", response_model=SalesResourceDocumentPage, dependencies=[Depends(require_permission("sales:read"))])
+async def search_sales_resource_documents(
+    request: Request,
+    q: str = Query("", max_length=255),
+    offset: int = Query(0, ge=0),
+    tenant_id: UUID = Depends(get_current_tenant_id),
+):
+    """Search approved Docs & Design revisions available to link to a sales order."""
+    from backend.app.application.sales.services.sales_order_resources_service import (
+        SalesOrderResourcesService,
+    )
+
+    container = get_container(request)
+    async with container.session_factory() as session:
+        return await SalesOrderResourcesService(session).search_documents(tenant_id, q, offset)
+
+
+@router.get("/resources/documents/{revision_id}/download", dependencies=[Depends(require_permission("sales:read"))])
+async def download_sales_resource_document(
+    revision_id: UUID,
+    request: Request,
+    tenant_id: UUID = Depends(get_current_tenant_id),
+):
+    """Preview or download an approved or sales-linked Docs & Design revision."""
+    from backend.app.application.documents.services.document_storage_service import (
+        DocumentStorageService,
+    )
+    from backend.app.application.sales.services.sales_order_resources_service import (
+        SalesOrderResourcesService,
+    )
+
+    container = get_container(request)
+    async with container.session_factory() as session:
+        service = SalesOrderResourcesService(session, DocumentStorageService())
+        try:
+            content, file_name, content_type = await service.get_document_download(
+                tenant_id, revision_id
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except (RuntimeError, FileNotFoundError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Document file could not be retrieved",
+            ) from exc
+        return Response(
+            content,
+            media_type=content_type,
+            headers={
+                "Content-Disposition": f"inline; filename*=UTF-8''{quote(file_name)}",
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+
+@router.get("/resources/dies", response_model=SalesResourceDiePage, dependencies=[Depends(require_permission("sales:read"))])
+async def search_sales_resource_dies(
+    request: Request,
+    q: str = Query("", max_length=255),
+    offset: int = Query(0, ge=0),
+    tenant_id: UUID = Depends(get_current_tenant_id),
+):
+    """Search active Die Master records available to link to a sales order."""
+    from sqlalchemy.exc import ProgrammingError
+    from backend.app.application.sales.services.sales_order_resources_service import (
+        SalesOrderResourcesService,
+    )
+
+    container = get_container(request)
+    async with container.session_factory() as session:
+        try:
+            return await SalesOrderResourcesService(session).search_dies(tenant_id, q, offset)
+        except ProgrammingError as exc:
+            if getattr(exc.orig, "sqlstate", None) == "42P01":
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Die Master database setup is pending.",
+                ) from exc
+            raise
+
+
 # ==================== SALES ORDER ENDPOINTS ====================
 
 @router.post("/orders", response_model=SalesOrderResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permission("sales:write"))])
@@ -795,15 +885,60 @@ async def create_order(
                     created_by=str(user_id),
                     notes=body.notes,
                     approver_id=approver_id,
+                    document_revision_ids=body.document_revision_ids,
+                    die_ids=body.die_ids,
+                    document_permission_confirmed=body.document_permission_confirmed,
+                    actor_id=user_id,
                 )
             )
             order = await order_repo.get_by_id(UUID(str(order_id)), tenant_id)
             return order.to_dict() if order else None
         except ValueError as e:
+            await uow.rollback()
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
         except Exception as e:
+            await uow.rollback()
             logger.exception(f"Error creating sales order: {str(e)}")
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Creation failed")
+
+
+@router.put("/orders/{order_id}/resources", response_model=SalesOrderResponse, dependencies=[Depends(require_permission("sales:write"))])
+async def update_order_resources(
+    order_id: UUID,
+    body: SalesOrderResourcesUpdateRequest,
+    request: Request,
+    tenant_id: UUID = Depends(get_current_tenant_id),
+    user_id: UUID = Depends(get_current_user_id),
+):
+    """Replace linked Docs & Design and Dies on a DRAFT sales order."""
+    from backend.app.application.sales.services.sales_order_resources_service import (
+        SalesOrderResourcesService,
+    )
+
+    container = get_container(request)
+    async with container.session_factory() as session:
+        order_repo = SalesOrderRepository(session)
+        uow = SQLAlchemyUnitOfWork(session=session, event_dispatcher=container.event_dispatcher)
+        try:
+            await SalesOrderResourcesService(session).attach(
+                tenant_id=tenant_id,
+                actor_id=user_id,
+                sales_order_id=order_id,
+                revision_ids=body.document_revision_ids,
+                die_ids=body.die_ids,
+                document_permission_confirmed=body.document_permission_confirmed,
+                replace=True,
+            )
+            await uow.work()
+            order = await order_repo.get_by_id(order_id, tenant_id)
+            return order.to_dict() if order else None
+        except ValueError as e:
+            await uow.rollback()
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        except Exception as e:
+            await uow.rollback()
+            logger.exception(f"Error updating resources for order {order_id}: {str(e)}")
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Resource update failed")
 
 
 @router.get("/orders/draft", response_model=SalesOrderListResponse, dependencies=[Depends(require_permission("sales:read"))])
@@ -1050,6 +1185,24 @@ async def apply_discount(
         except Exception as e:
             logger.exception(f"Error applying discount to order {order_id}: {str(e)}")
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Discount application failed")
+
+
+@router.post("/orders/{order_id}/reopen", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_permission("sales:write"))])
+async def reopen_order(
+    order_id: UUID,
+    request: Request,
+    tenant_id: UUID = Depends(get_current_tenant_id),
+) -> Response:
+    container = get_container(request)
+    async with container.session_factory() as session:
+        try:
+            order = await SalesOrderRepository(session).reopen_for_revision(order_id, tenant_id)
+        except InvalidStatusTransitionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if order is None:
+            raise HTTPException(status_code=404, detail="Sales order not found")
+        await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/orders/{order_id}/submit-approval", response_model=SalesOrderResponse, dependencies=[Depends(require_permission("sales:write"))])

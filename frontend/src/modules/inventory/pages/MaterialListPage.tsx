@@ -19,8 +19,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 const NEW_MATERIAL_WINDOW_MS = 24 * 60 * 60 * 1000
 
 function NewMaterialBadge({ createdAt }: { createdAt?: string | null }) {
+  const [now] = useState(Date.now)
   if (!createdAt) return null
-  const age = Date.now() - Date.parse(createdAt)
+  const age = now - Date.parse(createdAt)
   if (!(age >= 0 && age < NEW_MATERIAL_WINDOW_MS)) return null
 
   return (

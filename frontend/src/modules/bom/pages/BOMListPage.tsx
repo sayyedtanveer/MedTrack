@@ -199,6 +199,7 @@ function TemplateCard({
   })
 
   const boms = data?.items ?? []
+  const [now] = useState(Date.now)
   const activeBom = boms.find((b) => b.is_active)
   const draftBoms = boms.filter((b) => !b.is_active)
   
@@ -232,7 +233,7 @@ function TemplateCard({
   
   const formatRelative = (dateString?: string) => {
     if (!dateString) return "N/A"
-    const diff = Date.now() - new Date(dateString).getTime()
+    const diff = now - new Date(dateString).getTime()
     const days = Math.floor(diff / (1000 * 60 * 60 * 24))
     if (days === 0) return "Today"
     if (days === 1) return "Yesterday"

@@ -55,11 +55,8 @@ class SupplierPriceAgreementModel(Base):
     __tablename__ = "supplier_price_agreements"
 
     __table_args__ = (
-        Index("ix_supplier_price_agreements_tenant_id", "tenant_id"),
         Index("ix_supplier_price_agreements_is_deleted", "is_deleted"),
         Index("ix_supplier_price_agreements_status", "status"),
-        Index("ix_supplier_price_agreements_supplier_id", "supplier_id"),
-        Index("ix_supplier_price_agreements_material_id", "material_id"),
         Index("ix_supplier_price_agreements_effective_from", "effective_from"),
     )
 
@@ -171,8 +168,6 @@ class MaterialCostHistoryModel(Base):
     __tablename__ = "material_cost_history"
 
     __table_args__ = (
-        Index("ix_material_cost_history_tenant_id", "tenant_id"),
-        Index("ix_material_cost_history_material_id", "material_id"),
         Index("ix_material_cost_history_change_type", "change_type"),
         Index("ix_material_cost_history_created_at", "created_at"),
     )
@@ -260,8 +255,6 @@ class StandardCostRevisionModel(Base):
     __tablename__ = "standard_cost_revisions"
 
     __table_args__ = (
-        Index("ix_standard_cost_revisions_tenant_id", "tenant_id"),
-        Index("ix_standard_cost_revisions_material_id", "material_id"),
         Index("ix_standard_cost_revisions_status", "status"),
         Index("ix_standard_cost_revisions_requested_by", "requested_by"),
         Index("ix_standard_cost_revisions_approved_by", "approved_by"),
@@ -376,9 +369,6 @@ class PriceOverrideRecordModel(Base):
     __tablename__ = "price_override_records"
 
     __table_args__ = (
-        Index("ix_price_override_records_tenant_id", "tenant_id"),
-        Index("ix_price_override_records_material_id", "material_id"),
-        Index("ix_price_override_records_grn_id", "grn_id"),
         Index("ix_price_override_records_override_by", "override_by"),
         Index("ix_price_override_records_created_at", "created_at"),
     )
@@ -414,7 +404,7 @@ class PriceOverrideRecordModel(Base):
 
     # Override details
     suggested_price: Mapped[float] = mapped_column(
-        Numeric(18, 6), nullable=False, comment="Price algorithm suggested"
+        Numeric(18, 6), nullable=True, comment="Price algorithm suggested; null when entered manually without a suggestion"
     )
     override_price: Mapped[float] = mapped_column(
         Numeric(18, 6), nullable=False, comment="Price that was actually used"

@@ -1,3 +1,7 @@
+import { WorkOrderDies } from './WorkOrderDies';
+import { DesignLibraryPanel } from './DesignLibraryPanel';
+import { usePermissions } from '@/hooks/usePermissions';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { Upload, FileText, Download, Eye, X, Package } from 'lucide-react';
@@ -50,6 +54,8 @@ function FlagToggle({ value, onChange, pending, onLabel, offLabel, onClass }: Fl
 export function WorkOrderDocumentsTab({ lines }: { lines?: WorkOrderLine[] }) {
   const { id } = useParams<{ id: string }>();
   const { toast } = useToast();
+  const { isAdmin } = usePermissions();
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [associations, setAssociations] = useState<DocumentAssociation[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -222,11 +228,14 @@ export function WorkOrderDocumentsTab({ lines }: { lines?: WorkOrderLine[] }) {
   if (loading) return <div className="p-4 text-center text-slate-500">Loading documents...</div>;
 
   return (
+    <div className="space-y-5">
+    {id && <WorkOrderDies id={id} />}
     <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden p-4 sm:p-6 w-full">
       {/* Header row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
         <h3 className="text-lg font-semibold text-slate-900">Work Order Documents</h3>
         <div className="flex flex-wrap gap-2">
+          {isAdmin() && <button type="button" className="border border-slate-200 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50" onClick={() => setLibraryOpen(true)}>Link from Library</button>}
           <button
             onClick={handleDownloadPackage}
             disabled={packageLoading}
@@ -349,6 +358,10 @@ export function WorkOrderDocumentsTab({ lines }: { lines?: WorkOrderLine[] }) {
           </div>
         </div>
       )}
+
+      <Dialog open={libraryOpen} onOpenChange={setLibraryOpen}><DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Design Library</DialogTitle><DialogDescription>Find existing documents and link a revision to this work order or product line.</DialogDescription></DialogHeader>
+        {libraryOpen && isAdmin() && <DesignLibraryPanel workOrderId={id} lines={lines} onLinked={() => { void loadAssociations(); }} />}
+      </DialogContent></Dialog>
 
       {/* Upload Details Modal */}
       {selectedFile && (
@@ -479,6 +492,7 @@ export function WorkOrderDocumentsTab({ lines }: { lines?: WorkOrderLine[] }) {
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 }

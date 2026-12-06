@@ -37,7 +37,7 @@ async def _create_supplier(session: AsyncSession, tenant_id: uuid.UUID, name: st
         id=supplier_id,
         tenant_id=tenant_id,
         name=name,
-        supplier_code=f"SUPP-{name[0]}",
+        code=f"SUPP-{supplier_id.hex[:8]}",
         is_active=True,
         is_deleted=False,
         created_by=user_id,
@@ -86,7 +86,7 @@ async def _create_purchase_receipt(
     )
     session.add(po)
     await session.flush()
-    
+
     grn = GoodsReceiptNoteModel(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
@@ -100,7 +100,7 @@ async def _create_purchase_receipt(
     )
     session.add(grn)
     await session.flush()
-    
+
     grn_line = GRNLineModel(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
@@ -113,7 +113,7 @@ async def _create_purchase_receipt(
         rejected_quantity=Decimal("0"),
         unit_price=unit_price,
         is_deleted=False,
-        created_by=user_id,
+
     )
     session.add(grn_line)
 
@@ -124,11 +124,11 @@ async def test_lookup_latest_purchase_any_supplier(db_session: AsyncSession):
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
     material_id = await _create_material(db_session, tenant_id, "Steel", user_id)
-    
+
     # Create two suppliers
     supplier1_id = await _create_supplier(db_session, tenant_id, "Supplier A", user_id)
     supplier2_id = await _create_supplier(db_session, tenant_id, "Supplier B", user_id)
-    
+
     # Create purchases from both suppliers
     await _create_purchase_receipt(
         db_session, tenant_id, supplier1_id, material_id, Decimal("60.00"),
@@ -139,10 +139,10 @@ async def test_lookup_latest_purchase_any_supplier(db_session: AsyncSession):
         datetime.now(timezone.utc), user_id  # Most recent
     )
     await db_session.commit()
-    
+
     service = AnySupplierHistoryLookupService(db_session)
     result = await service.lookup_latest_purchase_any_supplier(tenant_id, material_id)
-    
+
     # Should return latest purchase (from Supplier B)
     assert result.found is True
     assert result.supplier_id == supplier2_id
@@ -159,12 +159,12 @@ async def test_get_best_historical_price(db_session: AsyncSession):
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
     material_id = await _create_material(db_session, tenant_id, "Aluminum", user_id)
-    
+
     # Create three suppliers with different prices
     supplier1_id = await _create_supplier(db_session, tenant_id, "Supplier C", user_id)
     supplier2_id = await _create_supplier(db_session, tenant_id, "Supplier D", user_id)
     supplier3_id = await _create_supplier(db_session, tenant_id, "Supplier E", user_id)
-    
+
     # Create purchases with different prices
     now = datetime.now(timezone.utc)
     await _create_purchase_receipt(
@@ -177,10 +177,10 @@ async def test_get_best_historical_price(db_session: AsyncSession):
         db_session, tenant_id, supplier3_id, material_id, Decimal("50.00"), now, user_id
     )
     await db_session.commit()
-    
+
     service = AnySupplierHistoryLookupService(db_session)
     result = await service.get_best_historical_price(tenant_id, material_id)
-    
+
     # Should return best (lowest) price
     assert result.found is True
     assert result.supplier_id == supplier2_id
@@ -195,14 +195,14 @@ async def test_get_supplier_comparison_for_material(db_session: AsyncSession):
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
     material_id = await _create_material(db_session, tenant_id, "Copper", user_id)
-    
+
     # Create three suppliers
     supplier1_id = await _create_supplier(db_session, tenant_id, "Supplier F", user_id)
     supplier2_id = await _create_supplier(db_session, tenant_id, "Supplier G", user_id)
     supplier3_id = await _create_supplier(db_session, tenant_id, "Supplier H", user_id)
-    
+
     now = datetime.now(timezone.utc)
-    
+
     # Create multiple purchases from each supplier
     for i, supplier_id in enumerate([supplier1_id, supplier2_id, supplier3_id]):
         prices = [
@@ -210,35 +210,35 @@ async def test_get_supplier_comparison_for_material(db_session: AsyncSession):
             Decimal("52.00") + (i * Decimal("10.00")),
             Decimal("48.00") + (i * Decimal("10.00")),
         ]
-        
+
         for j, price in enumerate(prices):
             await _create_purchase_receipt(
                 db_session, tenant_id, supplier_id, material_id, price,
                 now - timedelta(days=20-j*10), user_id
             )
-    
+
     await db_session.commit()
-    
+
     service = AnySupplierHistoryLookupService(db_session)
     comparison = await service.get_supplier_comparison_for_material(tenant_id, material_id)
-    
+
     assert comparison["found"] is True
     assert comparison["supplier_count"] == 3
     assert len(comparison["comparisons"]) == 3
-    
+
     # Comparisons should be sorted by min price
     assert comparison["comparisons"][0]["min_price"] == 48.0  # Supplier F
     assert comparison["comparisons"][1]["min_price"] == 58.0  # Supplier G
     assert comparison["comparisons"][2]["min_price"] == 68.0  # Supplier H
-    
+
     # All should have purchase_count = 3
     for comp in comparison["comparisons"]:
         assert comp["purchase_count"] == 3
-    
+
     # Check overall stats
     stats = comparison["overall_stats"]
     assert stats["min_price"] == 48.0
-    assert stats["max_price"] == 68.0
+    assert stats["max_price"] == 72.0
 
 
 @pytest.mark.asyncio
@@ -247,21 +247,21 @@ async def test_lookup_enforces_tenant_isolation(db_session: AsyncSession):
     tenant1_id = uuid.uuid4()
     tenant2_id = uuid.uuid4()
     user_id = uuid.uuid4()
-    
+
     material_id = await _create_material(db_session, tenant1_id, "Bronze", user_id)
     supplier_id = await _create_supplier(db_session, tenant1_id, "Supplier I", user_id)
-    
+
     # Create purchase for tenant 1
     now = datetime.now(timezone.utc)
     await _create_purchase_receipt(
         db_session, tenant1_id, supplier_id, material_id, Decimal("50.00"), now, user_id
     )
     await db_session.commit()
-    
+
     # Try to lookup as tenant 2
     service = AnySupplierHistoryLookupService(db_session)
     result = await service.lookup_latest_purchase_any_supplier(tenant2_id, material_id)
-    
+
     assert result.found is False
 
 
@@ -270,7 +270,7 @@ async def test_lookup_returns_not_found_for_nonexistent_material(db_session: Asy
     """Test lookup returns found=False when no purchase history exists."""
     service = AnySupplierHistoryLookupService(db_session)
     result = await service.lookup_latest_purchase_any_supplier(uuid.uuid4(), uuid.uuid4())
-    
+
     assert result.found is False
 
 
@@ -280,7 +280,7 @@ async def test_any_supplier_history_result_to_dict():
     material_id = uuid.uuid4()
     supplier_id = uuid.uuid4()
     receipt_date = date.today() - timedelta(days=10)
-    
+
     result = AnySupplierHistoryResult(
         found=True,
         material_id=material_id,
@@ -296,9 +296,9 @@ async def test_any_supplier_history_result_to_dict():
         best_price=Decimal("45.00"),
         best_supplier_name="Best Supplier",
     )
-    
+
     result_dict = result.to_dict()
-    
+
     assert result_dict["found"] is True
     assert result_dict["material_id"] == str(material_id)
     assert result_dict["supplier_id"] == str(supplier_id)
@@ -314,7 +314,7 @@ async def test_supplier_comparison_returns_empty_for_no_purchases(db_session: As
     """Test comparison returns empty when material has no purchase history."""
     service = AnySupplierHistoryLookupService(db_session)
     comparison = await service.get_supplier_comparison_for_material(uuid.uuid4(), uuid.uuid4())
-    
+
     assert comparison["found"] is False
     assert comparison["supplier_count"] == 0
     assert len(comparison["comparisons"]) == 0

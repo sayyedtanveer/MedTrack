@@ -17,6 +17,7 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch, PropertyMock
+from types import SimpleNamespace
 import pytest
 
 from backend.app.application.manufacturing.services.workflow_orchestration_service import (
@@ -650,8 +651,8 @@ class TestOnGoodsReceived:
     """Test goods receipt event handler."""
 
     @pytest.mark.asyncio
-    async def test_updates_inventory_on_receipt(self):
-        """Goods receipt calls receive_stock."""
+    async def test_does_not_post_stock_twice_on_receipt(self):
+        """The receiving transaction has already posted the stock movement."""
         service = _make_service()
         tenant_id = uuid.uuid4()
         po_id = uuid.uuid4()
@@ -672,7 +673,7 @@ class TestOnGoodsReceived:
             quantity=Decimal("100"),
         )
 
-        service.inventory_service.receive_stock.assert_called_once()
+        service.inventory_service.receive_stock.assert_not_called()
         assert result["quantity_received"] == 100.0
         assert result["pending_wos_checked"] == 0
 
@@ -721,7 +722,7 @@ class TestOnWorkOrderReleased:
             # Mock shortages
             service.inventory_service.get_shortages_for_work_order = AsyncMock(
                 return_value=[
-                    {"material_id": material_id, "shortage_quantity": 50.0}
+                    SimpleNamespace(material_id=material_id, shortage_quantity=Decimal("50"))
                 ]
             )
 

@@ -26,7 +26,7 @@ import { numberSeriesService } from '@/services/number-series.service';
 
 const NONE_VALUE = '__none__';
 
-const INDIAN_PHONE_REGEX = /^(?:\+91[\-\s]?)?[6789]\d{9}$/;
+const INDIAN_PHONE_REGEX = /^(?:\+91[-\s]?)?[6789]\d{9}$/;
 
 export default function ClientFormPage() {
   const { id } = useParams<{ id: string }>();
