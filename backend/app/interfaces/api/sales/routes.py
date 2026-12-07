@@ -898,8 +898,30 @@ async def create_order(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
         except Exception as e:
             await uow.rollback()
-            logger.exception(f"Error creating sales order: {str(e)}")
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Creation failed")
+            trace_id = str(uuid4())
+            logger.exception(
+                "Sales order creation failed",
+                extra={
+                    "trace_id": trace_id,
+                    "operation": "sales_order.create",
+                    "tenant_id": str(tenant_id),
+                    "user_id": str(user_id),
+                    "error_type": type(e).__name__,
+                },
+            )
+            error_logger = getattr(container, "error_logger", None)
+            if error_logger is not None:
+                await error_logger.log_error(
+                    request,
+                    e,
+                    trace_id,
+                    http_status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Creation failed",
+                headers={"X-Error-Trace-Id": trace_id},
+            ) from e
 
 
 @router.put("/orders/{order_id}/resources", response_model=SalesOrderResponse, dependencies=[Depends(require_permission("sales:write"))])
