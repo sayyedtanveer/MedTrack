@@ -5,7 +5,7 @@ import asyncio
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import String, cast, func, inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.application.documents.services.document_storage_service import (
@@ -398,6 +398,14 @@ class SalesOrderResourcesService:
     ) -> tuple[dict[UUID, list[dict]], dict[UUID, list[dict]]]:
         """Batch-load linked documents and dies for sales orders."""
         if not order_ids:
+            return {}, {}
+
+        connection = await self.session.connection()
+        resource_tables_ready = await connection.run_sync(
+            lambda sync_connection: inspect(sync_connection).has_table("sales_order_documents")
+            and inspect(sync_connection).has_table("sales_order_dies")
+        )
+        if not resource_tables_ready:
             return {}, {}
 
         doc_rows = (
