@@ -124,7 +124,7 @@ class WorkOrderHandler:
         await self._session.flush()  # get wo.id
 
         # ── Create WO lines + BOM snapshots per line ─────────────────────────
-        for product_id, bom_id, planned_quantity in line_specs:
+        for line_number, (product_id, bom_id, planned_quantity) in enumerate(line_specs, start=1):
             # Load BOM for this line
             bom_stmt = (
                 select(BOMModel)
@@ -147,6 +147,7 @@ class WorkOrderHandler:
                 tenant_id=cmd.tenant_id,
                 product_id=product_id,
                 bom_id=bom_id,
+                line_number=line_number,
                 planned_quantity=float(planned_quantity),
                 produced_quantity=0,
                 scrap_quantity=0,

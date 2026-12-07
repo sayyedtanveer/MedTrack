@@ -141,6 +141,8 @@ class WorkOrderLineModel(Base):
         nullable=False,
     )
 
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+
     planned_quantity: Mapped[float] = mapped_column(Numeric(15, 3), nullable=False)
     produced_quantity: Mapped[float] = mapped_column(Numeric(15, 3), nullable=False, default=0)
     scrap_quantity: Mapped[float] = mapped_column(Numeric(15, 3), nullable=False, default=0)
