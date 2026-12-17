@@ -21,6 +21,25 @@ class MaterialAvailabilityService:
         self._session = session
         self._inventory = InventoryService(session)
 
+    async def work_order_shortages(self, wo) -> dict[uuid.UUID, Decimal]:
+        """Use the saved requirements, spending free stock only once per material."""
+        balances = {}
+        shortages = {}
+        for row in sorted(wo.materials, key=lambda m: (m.material_id, m.id)):
+            key = row.material_id
+            if key not in balances:
+                free = await self._inventory.get_available_stock(
+                    tenant_id=wo.tenant_id, material_id=key,
+                )
+                reserved = await self._inventory.get_existing_reservation_qty_for_wo(
+                    tenant_id=wo.tenant_id, work_order_id=wo.id, material_id=key,
+                )
+                balances[key] = free + reserved
+            need = max(Decimal(0), row.required_quantity - (row.issued_quantity or 0))
+            shortages[row.id] = max(Decimal(0), need - balances[key])
+            balances[key] = max(Decimal(0), balances[key] - need)
+        return shortages
+
     async def check_material_availability(
         self,
         *,

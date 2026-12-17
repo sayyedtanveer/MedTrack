@@ -636,6 +636,8 @@ async def delete_supplier(
 )
 async def list_purchase_orders(
     request: Request,
+    sales_order_id: Optional[uuid.UUID] = None,
+    work_order_id: Optional[uuid.UUID] = None,
     po_status: Optional[str] = Query(None, alias="status", description="Filter by status: draft, sent, acknowledged, partial, received, cancelled"),
     supplier_id: Optional[uuid.UUID] = Query(None, description="Filter by supplier"),
     skip: int = Query(0, ge=0),
@@ -662,6 +664,21 @@ async def list_purchase_orders(
             PurchaseOrderModel.is_deleted.is_(False),
         )
         
+        if sales_order_id or work_order_id:
+            from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderModel
+            linked = select(WorkOrderModel.id).where(
+                WorkOrderModel.tenant_id == tenant_id, WorkOrderModel.is_deleted.is_(False)
+            )
+            if sales_order_id:
+                linked = linked.where(WorkOrderModel.sales_order_id == sales_order_id)
+            if work_order_id:
+                linked = linked.where(WorkOrderModel.id == work_order_id)
+            ids = (await session.scalars(linked)).all()
+            query = query.where(
+                PurchaseOrderModel.notes.in_([f"Auto-created for WO {wid} raw-material shortage." for wid in ids]),
+                PurchaseOrderModel.status != "cancelled",
+            )
+
         # Apply status filter
         if po_status:
             query = query.where(PurchaseOrderModel.status == po_status)
@@ -713,13 +730,16 @@ async def get_purchase_order(
     return _po_to_dict(p)
 
 
-@router.get("/purchase-orders/{po_id}/receipts")
+@router.get("/purchase-orders/{po_id}/receipts", dependencies=[Depends(require_permission("procurement:read"))])
 async def get_purchase_order_receipts(
     po_id: uuid.UUID,
     request: Request,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    payload: dict = Depends(get_current_user_payload),
 ):
     """Get all GRN documents for this PO."""
+    if payload.get("sid"):
+        raise HTTPException(status_code=403, detail="Use supplier receipts")
     container = get_container(request)
     async with container.session_factory() as session:
         stmt = (
@@ -736,7 +756,8 @@ async def get_purchase_order_receipts(
         rows = r.scalars().unique().all()
         
     response = []
-    for grn in rows:
+    balances = {}
+    for grn in reversed(rows):
         active_lines = [line for line in grn.lines if not line.is_deleted]
         line_payload = [
             {
@@ -753,6 +774,12 @@ async def get_purchase_order_receipts(
             }
             for line in active_lines
         ]
+        if grn.status in ("received", "inspected", "rejected"):
+            for entry, line in zip(line_payload, active_lines):
+                due = balances.get(line.po_line_id, Decimal(str(line.po_quantity)))
+                entry["short_quantity"] = float(max(0, due - Decimal(str(line.received_quantity))))
+                balances[line.po_line_id] = max(0, due - Decimal(str(line.accepted_quantity)))
+                entry["balance_after"] = float(balances[line.po_line_id])
         first_line = line_payload[0] if line_payload else None
         response.append(
             {
@@ -763,6 +790,7 @@ async def get_purchase_order_receipts(
                 "warehouse_location_id": str(grn.warehouse_location_id) if grn.warehouse_location_id else None,
                 "actual_receipt_date": grn.actual_receipt_date.isoformat(),
                 "total_received_quantity": sum(float(line.received_quantity or 0) for line in active_lines),
+                "return_pending": grn.remarks == _AWAITING_PICKUP and grn.status in ("received", "rejected", "inspected"),
                 "total_accepted_quantity": sum(float(line.accepted_quantity or 0) for line in active_lines),
                 # Backward-compatible single-line shortcuts for simple PO receipt views.
                 "material_id": first_line["material_id"] if first_line else None,
@@ -772,7 +800,7 @@ async def get_purchase_order_receipts(
                 "created_at": grn.created_at.isoformat(),
             }
         )
-    return response
+    return response[::-1]
 
 
 @router.post(
@@ -1220,12 +1248,15 @@ async def receive_grn_into_inventory(
                 PurchaseOrderModel.tenant_id == tenant_id,
                 PurchaseOrderModel.is_deleted.is_(False),
             )
+            .with_for_update(of=PurchaseOrderModel)
         )
         po_result = await session.execute(po_stmt)
         po = po_result.scalar_one_or_none()
         if not po:
             raise HTTPException(status_code=404, detail="PO not found")
-        
+        if po.status not in ("sent", "acknowledged", "partial"):
+            raise HTTPException(status_code=409, detail="PO is closed for receiving")
+
         inv = InventoryService(session)
         workflow_service = WorkflowOrchestrationService(session)
         
@@ -1234,16 +1265,14 @@ async def receive_grn_into_inventory(
             if grn_line.is_deleted:
                 continue
             
-            # Set accepted quantity to received quantity (full acceptance)
-            accepted_qty = Decimal(str(grn_line.received_quantity))
-            grn_line.accepted_quantity = float(accepted_qty)
-            
-            # Find the PO line and update its received_quantity
-            po_line = await session.get(PurchaseOrderLineModel, grn_line.po_line_id)
-            if po_line:
-                po_line.received_quantity = float(
-                    Decimal(str(po_line.received_quantity)) + accepted_qty
-                )
+            accepted_qty = Decimal(str(grn_line.received_quantity)) - Decimal(str(grn_line.rejected_quantity or 0))
+            po_line = next((line for line in po.lines if line.id == grn_line.po_line_id and not line.is_deleted), None)
+            if not po_line or po_line.material_id != grn_line.material_id:
+                raise HTTPException(status_code=409, detail="GRN material does not match the PO")
+            if accepted_qty <= 0 or accepted_qty > Decimal(str(po_line.quantity)) - Decimal(str(po_line.received_quantity)):
+                raise HTTPException(status_code=409, detail="Review delivery against the current PO balance")
+            grn_line.accepted_quantity = accepted_qty
+            po_line.received_quantity = Decimal(str(po_line.received_quantity)) + accepted_qty
             
             # Get material details for unit
             material = await session.get(MaterialModel, grn_line.material_id)
@@ -1331,6 +1360,51 @@ async def receive_grn_into_inventory(
     return {"grn_id": str(grn.id), "status": grn.status, "po_id": str(po.id)}
 
 
+_AWAITING_PICKUP = "Rejected at receiving. Keep separate for supplier pickup."
+
+
+class ReturnConfirmation(BaseModel):
+    reference: str
+
+
+@router.post("/grn/{grn_id}/supplier-return", dependencies=[Depends(require_permission("procurement:write"))])
+async def confirm_supplier_return(
+    grn_id: uuid.UUID, body: ReturnConfirmation, request: Request,
+    tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    payload: dict = Depends(get_current_user_payload),
+):
+    """Record physical handover only. Rejected units never entered warehouse stock."""
+    if payload.get("sid"):
+        raise HTTPException(status_code=403, detail="Buyer access required")
+    reference = body.reference.strip()
+    if not reference or len(reference) > 120:
+        raise HTTPException(status_code=400, detail="Enter the pickup or return challan reference")
+    async with get_container(request).session_factory() as session:
+        grn = await session.scalar(
+            select(GoodsReceiptNoteModel).options(selectinload(GoodsReceiptNoteModel.lines))
+            .where(GoodsReceiptNoteModel.id == grn_id, GoodsReceiptNoteModel.tenant_id == tenant_id,
+                   GoodsReceiptNoteModel.is_deleted.is_(False))
+            .with_for_update(of=GoodsReceiptNoteModel)
+        )
+        if not grn:
+            raise HTTPException(status_code=404, detail="GRN not found")
+        if (grn.status not in ("received", "rejected", "inspected") or grn.remarks != _AWAITING_PICKUP
+                or not any(l.rejected_quantity > 0 and not l.is_deleted for l in grn.lines)):
+            raise HTTPException(status_code=409, detail="No pending supplier pickup on this GRN")
+        now = datetime.now(timezone.utc)
+        grn.remarks = f"Returned to supplier · {reference} · {now.isoformat(timespec='minutes')}"
+        grn.updated_at = now
+        grn.updated_by = user_id
+        number = grn.grn_number
+        await session.commit()
+    await _log_business_event(request, action="GRN_SUPPLIER_RETURN", entity_type="grn",
+                              entity_id=grn_id, summary=f"Rejected goods returned for {number}",
+                              business_step="Supplier return", document_no=number,
+                              after_value={"return_reference": reference})
+    return {"status": "returned"}
+
+
 @router.put(
     "/purchase-orders/{po_id}/receive",
     dependencies=[Depends(require_permission("procurement:write"))],
@@ -1341,7 +1415,10 @@ async def receive_goods(
     request: Request,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
     user_id: uuid.UUID = Depends(get_current_user_id),
+    payload: dict = Depends(get_current_user_payload),
 ):
+    if payload.get("sid"):
+        raise HTTPException(status_code=403, detail="Buyer access required")
     container = get_container(request)
     async with container.session_factory() as session:
         stmt = (
@@ -1358,19 +1435,33 @@ async def receive_goods(
         po = r.scalar_one_or_none()
         if not po:
             raise HTTPException(status_code=404, detail="PO not found")
+        if body.receipt_id:
+            existing = await session.scalar(select(GoodsReceiptNoteModel.id).where(
+                GoodsReceiptNoteModel.id == body.receipt_id, GoodsReceiptNoteModel.tenant_id == tenant_id,
+                GoodsReceiptNoteModel.purchase_order_id == po.id))
+            if existing:
+                return {"status": "ok", "grn_id": str(existing)}
+        if len({item.line_id for item in body.lines}) != len(body.lines):
+            raise HTTPException(status_code=400, detail="Duplicate PO line")
+        if body.warehouse_location_id and not await session.scalar(select(LocationModel.id).where(
+            LocationModel.id == body.warehouse_location_id, LocationModel.tenant_id == tenant_id,
+            LocationModel.type == "warehouse", LocationModel.is_active.is_(True), LocationModel.is_deleted.is_(False),
+        )):
+            raise HTTPException(status_code=400, detail="Select an active warehouse")
         if po.status not in ("sent", "acknowledged", "partial"):
             raise HTTPException(status_code=400, detail="PO not open for receiving")
 
         inv = InventoryService(session)
         grn_number = f"GRN-{await PONumberService(session).generate(tenant_id)}"
         grn = GoodsReceiptNoteModel(
-            id=uuid.uuid4(),
+            id=body.receipt_id or uuid.uuid4(),
             tenant_id=tenant_id,
             grn_number=grn_number,
+            remarks=_AWAITING_PICKUP if any(i.rejected_quantity for i in body.lines) else None,
             purchase_order_id=po.id,
             supplier_id=po.supplier_id,
             warehouse_location_id=body.warehouse_location_id,
-            status="received",
+            status="received" if any(i.quantity > i.rejected_quantity for i in body.lines) else "rejected",
             created_by=user_id,
             updated_by=user_id,
         )
@@ -1383,42 +1474,47 @@ async def receive_goods(
                 raise HTTPException(status_code=400, detail=f"Line {item.line_id} not on PO")
             qty = Decimal(str(item.quantity))
             max_recv = Decimal(str(lid.quantity)) - Decimal(str(lid.received_quantity))
+            if item.expected_remaining is not None and item.expected_remaining != max_recv:
+                raise HTTPException(status_code=409, detail="PO balance changed. Review the updated quantities.")
+            rejected = item.rejected_quantity
+            reason = (item.rejection_reason or "").strip()
+            if rejected > qty or (rejected and not reason):
+                raise HTTPException(status_code=400, detail="Reject only delivered units and provide a reason")
             if qty <= 0 or qty > max_recv:
                 raise HTTPException(
                     status_code=400,
                     detail=f"Invalid receive qty for line {lid.id}: max {max_recv}",
                 )
+            accepted = qty - rejected
+            session.add(GRNLineModel(
+                id=uuid.uuid4(), tenant_id=tenant_id, grn_id=grn.id, po_line_id=lid.id,
+                material_id=lid.material_id, po_quantity=lid.quantity, received_quantity=qty,
+                accepted_quantity=accepted, rejected_quantity=rejected, unit_price=lid.unit_price,
+                remarks=reason if rejected else None,
+            ))
+            if not accepted:
+                continue
+
             mat = await session.get(MaterialModel, lid.material_id)
             await inv.receive_purchase_receipt(
-                tenant_id=tenant_id,
-                material_id=lid.material_id,
-                quantity=qty,
-                purchase_order_id=po.id,
-                unit_id=mat.base_unit_id if mat else None,
-                created_by=user_id,
-                warehouse_location_id=body.warehouse_location_id,
+                tenant_id=tenant_id, material_id=lid.material_id, quantity=accepted,
+                purchase_order_id=po.id, unit_id=mat.base_unit_id if mat else None,
+                created_by=user_id, warehouse_location_id=body.warehouse_location_id,
+                unit_cost=lid.unit_price,
             )
-            lid.received_quantity = float(Decimal(str(lid.received_quantity)) + qty)
-            session.add(
-                GRNLineModel(
-                    id=uuid.uuid4(),
-                    tenant_id=tenant_id,
-                    grn_id=grn.id,
-                    po_line_id=lid.id,
-                    material_id=lid.material_id,
-                    po_quantity=lid.quantity,
-                    received_quantity=float(qty),
-                    accepted_quantity=float(qty),
-                    rejected_quantity=0,
-                    unit_price=lid.unit_price,
+            lid.received_quantity = Decimal(str(lid.received_quantity)) + accepted
+            if not getattr(mat, "inspection_required", False):
+                await session.flush()
+                await WorkflowOrchestrationService(session).on_goods_received(
+                    tenant_id=tenant_id, purchase_order_id=po.id, material_id=lid.material_id,
+                    quantity=accepted,
                 )
-            )
             await _apply_po_receipt_to_material_requests(
                 session,
                 tenant_id=tenant_id,
                 purchase_order_id=po.id,
                 material_id=lid.material_id,
-                received_quantity=qty,
+                received_quantity=accepted,
             )
             await session.execute(
                 text("""
@@ -1445,11 +1541,7 @@ async def receive_goods(
             for l in po.lines
             if not l.is_deleted
         )
-        any_recv = any(Decimal(str(l.received_quantity)) > 0 for l in po.lines if not l.is_deleted)
-        if all_done:
-            po.status = "received"
-        elif any_recv:
-            po.status = "partial"
+        po.status = "received" if all_done else "partial"
         po.updated_at = datetime.now(timezone.utc)
         grn.updated_at = datetime.now(timezone.utc)
         await session.commit()
@@ -1487,7 +1579,11 @@ async def update_po_line(
     """Update PO line (only when PO is in draft status)."""
     container = get_container(request)
     async with container.session_factory() as session:
-        po = await session.get(PurchaseOrderModel, po_id)
+        po = await session.scalar(
+            select(PurchaseOrderModel).options(selectinload(PurchaseOrderModel.lines))
+            .where(PurchaseOrderModel.id == po_id, PurchaseOrderModel.tenant_id == tenant_id)
+            .with_for_update()
+        )
         if not po or po.tenant_id != tenant_id or po.is_deleted:
             raise HTTPException(status_code=404, detail="PO not found")
         
@@ -1507,9 +1603,16 @@ async def update_po_line(
         
         # Update allowed fields
         if "quantity" in body:
-            new_qty = float(body.get("quantity"))
+            try:
+                new_qty = Decimal(str(body.get("quantity")))
+            except ArithmeticError:
+                raise HTTPException(status_code=400, detail="Invalid quantity")
+            if not new_qty.is_finite() or new_qty >= 10**12 or new_qty.as_tuple().exponent < -3:
+                raise HTTPException(status_code=400, detail="Use up to 12 digits and 3 decimal places")
             if new_qty <= 0:
                 raise HTTPException(status_code=400, detail="Quantity must be > 0")
+            if (po.notes or "").startswith("Auto-created for WO ") and new_qty < line.quantity:
+                raise HTTPException(status_code=400, detail="Cannot reduce the planned quantity")
             line.quantity = new_qty
         
         if "unit_price" in body:
@@ -1874,8 +1977,8 @@ async def reverse_grn(
         grn = (await session.execute(document_stmt)).scalar_one_or_none()
 
         if grn is not None:
-            if grn.status != "received":
-                raise HTTPException(status_code=400, detail="Only received GRNs can be reversed")
+            if grn.status != "received" or any(l.rejected_quantity for l in grn.lines):
+                raise HTTPException(status_code=400, detail="Only fully accepted receipts can use legacy reversal")
 
             inv = InventoryService(session)
             reversed_lines = 0
@@ -1894,7 +1997,7 @@ async def reverse_grn(
             for line in grn.lines:
                 if line.is_deleted:
                     continue
-                reverse_qty = Decimal(str(line.accepted_quantity or line.received_quantity or 0))
+                reverse_qty = Decimal(str(line.accepted_quantity or 0))
                 if reverse_qty <= 0:
                     continue
 

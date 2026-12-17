@@ -111,7 +111,7 @@ class PurchaseHistoryLookupService:
         stmt = (
             select(
                 GRNLineModel.unit_price,
-                GRNLineModel.received_quantity,
+                GRNLineModel.accepted_quantity.label("received_quantity"),
                 GoodsReceiptNoteModel.actual_receipt_date,
                 GoodsReceiptNoteModel.grn_number,
                 PurchaseOrderModel.po_number,
@@ -130,6 +130,7 @@ class PurchaseHistoryLookupService:
                     GRNLineModel.material_id == material_id,
                     GoodsReceiptNoteModel.status.in_(["received", "inspected"]),
                     GoodsReceiptNoteModel.is_deleted == False,
+                    GRNLineModel.accepted_quantity > 0,
                     GRNLineModel.is_deleted == False,
                     PurchaseOrderModel.is_deleted == False,
                 )
@@ -159,6 +160,7 @@ class PurchaseHistoryLookupService:
                     GRNLineModel.material_id == material_id,
                     GoodsReceiptNoteModel.status.in_(["received", "inspected"]),
                     GoodsReceiptNoteModel.is_deleted == False,
+                    GRNLineModel.accepted_quantity > 0,
                     GRNLineModel.is_deleted == False,
                 )
             )
@@ -213,6 +215,7 @@ class PurchaseHistoryLookupService:
                     GRNLineModel.material_id == material_id,
                     GoodsReceiptNoteModel.status.in_(["received", "inspected"]),
                     GoodsReceiptNoteModel.is_deleted == False,
+                    GRNLineModel.accepted_quantity > 0,
                     GRNLineModel.is_deleted == False,
                 )
             )

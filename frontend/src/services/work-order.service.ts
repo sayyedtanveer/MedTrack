@@ -22,6 +22,7 @@ export interface WorkOrderSummary {
 }
 
 export interface WorkOrderMaterial {
+  shortage_quantity?: number | string | null;
   id: string;
   material_id: string;
   material_code: string;

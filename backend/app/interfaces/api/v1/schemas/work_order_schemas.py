@@ -131,6 +131,7 @@ class JobCardResponse(BaseModel):
 
 
 class WorkOrderMaterialResponse(BaseModel):
+    shortage_quantity: Optional[Decimal] = None
     work_order_line_id: Optional[uuid.UUID] = None
     id: uuid.UUID
     material_id: uuid.UUID

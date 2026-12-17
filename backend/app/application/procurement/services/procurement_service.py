@@ -327,7 +327,7 @@ class ProcurementService:
         for line in grn.lines:
             if line.is_deleted:
                 continue
-            accepted_qty = Decimal(str(line.accepted_quantity or line.received_quantity))
+            accepted_qty = Decimal(str(line.accepted_quantity or 0))
             if accepted_qty <= 0:
                 continue
 

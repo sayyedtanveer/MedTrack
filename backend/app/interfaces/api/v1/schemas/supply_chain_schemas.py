@@ -100,11 +100,15 @@ class PurchaseOrderCreate(BaseModel):
 
 class ReceiveLineItem(BaseModel):
     line_id: uuid.UUID
-    quantity: Decimal
+    quantity: Decimal = Field(gt=0, max_digits=15, decimal_places=3)
+    rejected_quantity: Decimal = Field(default=Decimal(0), ge=0, max_digits=15, decimal_places=3)
+    rejection_reason: Optional[str] = Field(default=None, max_length=500)
+    expected_remaining: Optional[Decimal] = None
 
 
 class GoodsReceiptRequest(BaseModel):
-    lines: List[ReceiveLineItem]
+    lines: List[ReceiveLineItem] = Field(min_length=1)
+    receipt_id: Optional[uuid.UUID] = None
     warehouse_location_id: Optional[uuid.UUID] = None
 
 

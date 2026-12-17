@@ -31,6 +31,7 @@ class PurchaseHistoryQueryService:
                 GRNLineModel.material_id == material_id,
                 GoodsReceiptNoteModel.status == "received",
                 GoodsReceiptNoteModel.is_deleted.is_(False),
+                GRNLineModel.accepted_quantity > 0,
                 GRNLineModel.is_deleted.is_(False),
             )
             .order_by(
@@ -50,6 +51,7 @@ class PurchaseHistoryQueryService:
                 GRNLineModel.material_id == material_id,
                 GoodsReceiptNoteModel.status == "received",
                 GoodsReceiptNoteModel.is_deleted.is_(False),
+                GRNLineModel.accepted_quantity > 0,
                 GRNLineModel.is_deleted.is_(False),
             )
         )
@@ -89,6 +91,7 @@ class PurchaseHistoryQueryService:
                 GRNLineModel.material_id == material_id,
                 GoodsReceiptNoteModel.status == "received",
                 GoodsReceiptNoteModel.is_deleted.is_(False),
+                GRNLineModel.accepted_quantity > 0,
                 GRNLineModel.is_deleted.is_(False)
             )
         )
@@ -103,7 +106,7 @@ class PurchaseHistoryQueryService:
                 SupplierModel.name.label("supplier_name"),
                 PurchaseOrderModel.po_number.label("po_number"),
                 GoodsReceiptNoteModel.grn_number.label("grn_number"),
-                GRNLineModel.received_quantity.label("quantity"),
+                GRNLineModel.accepted_quantity.label("quantity"),
                 UnitOfMeasureModel.code.label("uom_code"),
                 GRNLineModel.unit_price.label("unit_price"),
             )
@@ -117,6 +120,7 @@ class PurchaseHistoryQueryService:
                 GRNLineModel.material_id == material_id,
                 GoodsReceiptNoteModel.status == "received",
                 GoodsReceiptNoteModel.is_deleted.is_(False),
+                GRNLineModel.accepted_quantity > 0,
                 GRNLineModel.is_deleted.is_(False)
             )
             .order_by(

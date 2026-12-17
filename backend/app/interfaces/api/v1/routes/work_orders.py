@@ -329,6 +329,11 @@ async def get_work_order(
             # work_order_lines table may not exist yet — degrade gracefully
             lines_with_names = []
 
+        if wo.status in {"PLANNED", "RELEASED", "MATERIAL_PENDING"}:
+            shortages = await MaterialAvailabilityService(session).work_order_shortages(wo)
+            for row in wo.materials:
+                row.shortage_quantity = shortages[row.id]
+
         wo_dict = {
             **{c.name: getattr(wo, c.name) for c in wo.__table__.columns},
             "materials": wo.materials,

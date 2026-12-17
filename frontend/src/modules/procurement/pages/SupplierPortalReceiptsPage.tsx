@@ -11,6 +11,17 @@ import {
 } from "@/modules/procurement/components/SupplierPortalChrome"
 import { supplyChainApi, type SupplierReceipt } from "@/services/supply-chain.service"
 
+function ReceiptResult({ receipt }: { receipt: SupplierReceipt }) {
+  if (receipt.status === "pending_receipt") return null
+  return <div className="text-xs mt-1">
+    {receipt.lines.map(line => <p key={line.id}>
+      Accepted {line.accepted_quantity} · Rejected {line.rejected_quantity}
+      {line.rejected_quantity > 0 && line.remarks ? ` · ${line.remarks}` : ""}
+    </p>)}
+    {receipt.lines.some(line => line.rejected_quantity > 0) && <p>{receipt.remarks}</p>}
+  </div>
+}
+
 export default function SupplierPortalReceiptsPage() {
   const { toast } = useToast()
   const [rows, setRows] = useState<SupplierReceipt[]>([])
@@ -80,6 +91,7 @@ export default function SupplierPortalReceiptsPage() {
               cell: (receipt) => (
                 <div>
                   <div className="font-mono text-sm font-semibold text-slate-900">{receipt.grn_number}</div>
+                  <ReceiptResult receipt={receipt} />
                   <div className="text-xs text-slate-500">{receipt.created_at ?? "-"}</div>
                 </div>
               ),
@@ -112,6 +124,7 @@ export default function SupplierPortalReceiptsPage() {
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
                   <p className="font-mono text-sm font-semibold text-slate-900">{receipt.grn_number}</p>
+                  <ReceiptResult receipt={receipt} />
                   <p className="text-sm text-slate-500">{receipt.created_at ?? "-"}</p>
                 </div>
                 <SupplierPortalStatusBadge status={receipt.status} />

@@ -238,9 +238,11 @@ export const supplyChainApi = {
     }
   ) => apiClient.put<Supplier>(`${BASE}/suppliers/${id}`, body),
 
-  listPurchaseOrders: () =>
+  updatePoQuantity: (id: string, lineId: string, quantity: number) =>
+    apiClient.put(`${BASE}/purchase-orders/${id}/lines/${lineId}`, { quantity }),
+  listPurchaseOrders: (params?: { sales_order_id?: string; work_order_id?: string; limit?: number }) =>
     withData(
-      apiClient.get<PurchaseOrder[] | { items: PurchaseOrder[] }>(`${BASE}/purchase-orders`),
+      apiClient.get<PurchaseOrder[] | { items: PurchaseOrder[] }>(`${BASE}/purchase-orders`, { params }),
       (data) => asArray(data).map(normalizePo)
     ),
   getPurchaseOrder: (id: string) =>
@@ -254,9 +256,16 @@ export const supplyChainApi = {
 
   sendPO: (id: string) => apiClient.put(`${BASE}/purchase-orders/${id}/send`),
   acknowledgePO: (id: string) => apiClient.put(`${BASE}/purchase-orders/${id}/acknowledge`),
+  poReceipts: (id: string) => apiClient.get<BuyerReceipt[]>(`${BASE}/purchase-orders/${id}/receipts`),
+  returnRejected: (grnId: string, reference: string) =>
+    apiClient.post(`${BASE}/grn/${grnId}/supplier-return`, { reference }),
   receiveGoods: (
     id: string,
-    body: { lines: { line_id: string; quantity: number }[]; warehouse_location_id?: string }
+    body: {
+      receipt_id?: string
+      lines: { line_id: string; quantity: number; rejected_quantity?: number; rejection_reason?: string; expected_remaining?: number }[]
+      warehouse_location_id?: string
+    }
   ) => apiClient.put(`${BASE}/purchase-orders/${id}/receive`, body),
 
   qualityInspect: (body: Record<string, unknown>) => apiClient.post(`${BASE}/quality/inspect`, body),
@@ -483,6 +492,8 @@ export type SupplierQuotation = {
 }
 
 export type SupplierReceiptLine = {
+  short_quantity?: number
+  balance_after?: number
   id: string
   po_line_id: string
   material_id: string
@@ -509,6 +520,8 @@ export type SupplierReceipt = {
   created_at?: string | null
   lines: SupplierReceiptLine[]
 }
+
+export type BuyerReceipt = Omit<SupplierReceipt, "supplier_id"> & { return_pending: boolean }
 
 export type SupplierShipmentNoticeInput = {
   driver_name?: string

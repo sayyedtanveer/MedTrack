@@ -1,3 +1,4 @@
+import { ReceiptHistory } from "../components/ReceiptHistory"
 import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { supplyChainApi, type PurchaseOrder } from "@/services/supply-chain.service"
@@ -23,10 +24,18 @@ export default function PurchaseOrderDetailPage() {
   const [documentLoading, setDocumentLoading] = useState(false)
   const [acknowledging, setAcknowledging] = useState(false)
 
+  const [saving, setSaving] = useState(false)
+  const [quantities, setQuantities] = useState<Record<string, string>>({})
+  const [supplier, setSupplier] = useState("")
   const load = async () => {
     if (!poId) return
     const { data } = await supplyChainApi.getPurchaseOrder(poId)
     setPo(data)
+    setQuantities({})
+    setSupplier("")
+    void supplyChainApi.listSuppliers().then(r => {
+      setSupplier(r.data.find(item => item.id === data.supplier_id)?.name ?? "")
+    }).catch(() => {})
     const mats = await materialService.getMaterials({ page: 1, page_size: 500 })
     const map: Record<string, string> = {}
     mats.items.forEach((m: Material) => {
@@ -99,7 +108,30 @@ export default function PurchaseOrderDetailPage() {
 
   if (!po) return <p className="text-muted-foreground">Loading…</p>
 
-  const canSend = po.status === "draft"
+  const canSend = po.status === "draft" && canProcurementWrite()
+  const changed = po.lines.filter(l => quantities[l.id] !== undefined && Number(quantities[l.id]) !== l.quantity)
+  const save = async () => {
+    if (saving || !po) return
+    if (changed.some(l => {
+      const qty = Number(quantities[l.id])
+      return !Number.isFinite(qty) || qty < l.quantity || qty >= 1e12 || Number(qty.toFixed(3)) !== qty
+    })) {
+      toast({ title: "Increase the ordered quantity using up to three decimal places", variant: "destructive" })
+      return
+    }
+    setSaving(true)
+    try {
+      for (const line of changed) {
+        await supplyChainApi.updatePoQuantity(po.id, line.id, Number(quantities[line.id]))
+      }
+      await load()
+      toast({ title: "PO quantities saved" })
+    } catch (error) {
+      toast({ title: "Could not save all quantities", description: isAxiosError(error) ? extractErrorMessage(error) : undefined, variant: "destructive" })
+    } finally {
+      setSaving(false)
+    }
+  }
   const canAck = po.status === "sent" && canProcurementWrite()
   const canReceive = ["sent", "acknowledged", "partial"].includes(po.status)
 
@@ -124,12 +156,13 @@ export default function PurchaseOrderDetailPage() {
         return guidance ? <MedTrackAssistant guidance={guidance} /> : null;
       })()}
 
-      <div className="flex items-center justify-between bg-gray-50 p-4 rounded-lg border">
+      <div className="flex flex-wrap gap-4 items-center justify-between bg-gray-50 p-4 rounded-lg border">
         <div>
           <h1 className="text-2xl font-semibold font-mono">{po.po_number}</h1>
           <p className="text-sm text-muted-foreground">
             Status: <strong>{po.status}</strong> · Ordered {po.order_date}
           </p>
+          <p className="text-sm mt-1">Supplier · {supplier || po.supplier_id}</p>
           {po.notes && <p className="text-sm mt-1">{po.notes}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -148,7 +181,7 @@ export default function PurchaseOrderDetailPage() {
             {documentLoading ? '…' : 'Download PDF'}
           </Button>
           {canSend && (
-            <AssistantButton onClick={send} pulse={AssistantEngine.getGuidance(po)?.pulseActionId === 'send'}>
+            <AssistantButton disabled={saving || changed.length > 0} onClick={send} pulse={AssistantEngine.getGuidance(po)?.pulseActionId === 'send'}>
               Send to Supplier
             </AssistantButton>
           )}
@@ -165,12 +198,19 @@ export default function PurchaseOrderDetailPage() {
         </div>
       </div>
 
+      {canSend && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">Increase ordered quantities here before sending the PO.</p>
+          <Button disabled={saving || !changed.length} onClick={save}>{saving ? "Saving…" : "Save quantities"}</Button>
+        </div>
+      )}
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Material</TableHead>
             <TableHead className="text-right">Ordered</TableHead>
-            <TableHead className="text-right">Received</TableHead>
+            <TableHead className="text-right">Accepted</TableHead>
+            <TableHead className="text-right">Still due</TableHead>
             <TableHead className="text-right">Unit price</TableHead>
             <TableHead className="text-right">Line total</TableHead>
           </TableRow>
@@ -179,18 +219,25 @@ export default function PurchaseOrderDetailPage() {
           {po.lines.map((l) => (
             <TableRow key={l.id}>
               <TableCell>{matMap[l.material_id] || l.material_id}</TableCell>
-              <TableCell className="text-right tabular-nums">{l.quantity}</TableCell>
-              <TableCell className="text-right tabular-nums">{l.received_quantity}</TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className="md:text-right text-right tabular-nums">{canSend ? (
+                <input type="number" aria-label={`Ordered quantity for ${matMap[l.material_id] || l.material_id}`}
+                  className="w-28 rounded-lg border p-2 text-right" disabled={saving} min={l.quantity} step="0.001"
+                  value={quantities[l.id] ?? l.quantity}
+                  onChange={e => setQuantities({ ...quantities, [l.id]: e.target.value })} />
+              ) : l.quantity}</TableCell>
+              <TableCell className="md:text-right text-right tabular-nums">{l.received_quantity}</TableCell>
+              <TableCell className="md:text-right text-right tabular-nums">{Math.max(0, l.quantity - l.received_quantity).toFixed(3)}</TableCell>
+              <TableCell className="md:text-right text-right tabular-nums">
                 {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(l.unit_price)}
               </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(l.line_total ?? l.quantity * l.unit_price)}
+              <TableCell className="md:text-right text-right tabular-nums">
+                {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(quantities[l.id] === undefined ? l.line_total : Number(quantities[l.id]) * l.unit_price))}
               </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
+      <ReceiptHistory poId={po.id} names={matMap} />
     </div>
   )
 }

@@ -21,7 +21,7 @@ from backend.app.infrastructure.persistence.models.purchase_order_model import (
     PurchaseOrderLineModel,
     PurchaseOrderModel,
 )
-from backend.app.infrastructure.persistence.models.supplier_model import SupplierModel
+from backend.app.infrastructure.persistence.models.supplier_model import SupplierModel, SupplierPriceHistoryModel
 from backend.app.infrastructure.persistence.models.work_order_model import (
     WorkOrderMaterialModel,
     WorkOrderModel,
@@ -55,10 +55,14 @@ class MaterialPlanningService:
             return
 
         shortage_lines: list[tuple[WorkOrderMaterialModel, MaterialModel, Decimal]] = []
+        requirements = {}
         for requirement, material in rows:
-            required_qty = Decimal(str(requirement.required_quantity or 0))
-            issued_qty = Decimal(str(requirement.issued_quantity or 0))
-            remaining_qty = required_qty - issued_qty
+            need = max(Decimal(0), Decimal(str(requirement.required_quantity or 0)) - Decimal(str(requirement.issued_quantity or 0)))
+            previous = requirements.get(material.id)
+            requirements[material.id] = (requirement, material, need + (previous[2] if previous else 0))
+
+        awaiting_stock = False
+        for requirement, material, remaining_qty in requirements.values():
             if remaining_qty <= 0:
                 continue
 
@@ -80,16 +84,22 @@ class MaterialPlanningService:
                     created_by=wo.created_by,
                 )
 
-            incoming_qty = await self._open_po_quantity(wo.tenant_id, material.id)
+            if shortage_qty <= 0:
+                continue
+            awaiting_stock = True
+            incoming_qty = await self._open_po_quantity(wo.tenant_id, material.id, wo.id)
             net_shortage_qty = shortage_qty - incoming_qty
             if net_shortage_qty > 0:
                 shortage_lines.append((requirement, material, net_shortage_qty))
 
-        if not shortage_lines:
+        if not awaiting_stock:
             wo.status = WorkOrderStatus.MATERIAL_RESERVED.value
             wo.updated_at = datetime.now(timezone.utc)
             return
 
+        wo.status = WorkOrderStatus.MATERIAL_PENDING.value
+        if not shortage_lines:
+            return
         for _requirement, material, shortage_qty in shortage_lines:
             existing_request = (
                 await self._session.execute(
@@ -129,7 +139,7 @@ class MaterialPlanningService:
             tuple[SupplierModel, list[tuple[WorkOrderMaterialModel, MaterialModel, Decimal]]],
         ] = {}
         for requirement, material, shortage_qty in shortage_lines:
-            supplier = await self._choose_supplier_for_material(wo.tenant_id, material.id)
+            supplier = await self._choose_supplier_for_material(wo.tenant_id, material.id, material.preferred_supplier_id)
             if supplier is None:
                 logger.warning(
                     "WO %s has material shortage for %s but no active supplier is available.",
@@ -150,7 +160,7 @@ class MaterialPlanningService:
                 supplier_id=supplier.id,
                 order_date=date.today(),
                 expected_delivery=wo.due_date,
-                status="sent",
+                status="draft",
                 total_amount=0,
                 notes=f"Auto-created for WO {wo.id} raw-material shortage.",
                 created_by=wo.created_by,
@@ -176,7 +186,7 @@ class MaterialPlanningService:
                 )
             po.total_amount = float(po_total)
 
-    async def _open_po_quantity(self, tenant_id: uuid.UUID, material_id: uuid.UUID) -> Decimal:
+    async def _open_po_quantity(self, tenant_id: uuid.UUID, material_id: uuid.UUID, wo_id: uuid.UUID) -> Decimal:
         result = await self._session.execute(
             select(
                 func.coalesce(
@@ -189,14 +199,28 @@ class MaterialPlanningService:
                 PurchaseOrderModel.tenant_id == tenant_id,
                 PurchaseOrderModel.is_deleted.is_(False),
                 PurchaseOrderLineModel.material_id == material_id,
-                PurchaseOrderModel.status.in_(["sent", "partially_received", "approved"]),
+                PurchaseOrderLineModel.is_deleted.is_(False),
+                PurchaseOrderModel.status.in_(["draft", "sent", "acknowledged", "partial", "partially_received", "approved"]),
+                # Supply committed to a different WO cannot cover this demand.
+                (PurchaseOrderModel.notes.is_(None)
+                 | ~PurchaseOrderModel.notes.like("Auto-created for WO % raw-material shortage.")
+                 | (PurchaseOrderModel.notes == f"Auto-created for WO {wo_id} raw-material shortage.")),
             )
         )
         return Decimal(str(result.scalar() or 0))
 
     async def _choose_supplier_for_material(
-        self, tenant_id: uuid.UUID, material_id: uuid.UUID
+        self, tenant_id: uuid.UUID, material_id: uuid.UUID, preferred_id: uuid.UUID | None = None
     ) -> SupplierModel | None:
+        latest = (
+            select(func.max(SupplierPriceHistoryModel.effective_from))
+            .where(
+                SupplierPriceHistoryModel.tenant_id == tenant_id,
+                SupplierPriceHistoryModel.supplier_id == SupplierModel.id,
+                SupplierPriceHistoryModel.material_id == material_id,
+                SupplierPriceHistoryModel.effective_from <= date.today(),
+            ).correlate(SupplierModel).scalar_subquery()
+        )
         result = await self._session.execute(
             select(SupplierModel)
             .where(
@@ -204,7 +228,11 @@ class MaterialPlanningService:
                 SupplierModel.is_active.is_(True),
                 SupplierModel.is_deleted.is_(False),
             )
-            .order_by(SupplierModel.created_at.asc())
+            .order_by(
+                (SupplierModel.id == preferred_id).desc(),
+                latest.desc().nullslast(),
+                SupplierModel.created_at.asc(),
+            )
             .limit(1)
         )
         return result.scalar_one_or_none()

@@ -1,3 +1,4 @@
+import { OrderPurchaseLinks } from '@/modules/procurement/components/OrderPurchaseLinks';
 /**
  * Sales Order Detail Page
  * View complete order details, line items, and perform status transitions
@@ -413,7 +414,10 @@ export default function SalesOrderDetailPage() {
             <p className="text-gray-600">View and manage order details</p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {hasPermission('procurement:read') && ![OrderStatus.DRAFT, OrderStatus.PENDING_APPROVAL, OrderStatus.REJECTED].includes(order.status) && (
+            <OrderPurchaseLinks salesOrderId={order.id} status={order.status} />
+          )}
           {order.status === OrderStatus.DRAFT && (
             <Button variant="outline" onClick={() => navigate(`/sales/orders/${order.id}/edit`)}>
               <Edit2 className="mr-2 h-4 w-4" />

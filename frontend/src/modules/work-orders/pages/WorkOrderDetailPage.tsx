@@ -1,3 +1,4 @@
+import { OrderPurchaseLinks } from '@/modules/procurement/components/OrderPurchaseLinks';
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { isAxiosError } from 'axios';
 import { extractErrorMessage } from '@/services/api-client';
@@ -7,7 +8,6 @@ import workOrderService, {
   type WorkOrderDetail,
   type WorkOrderMaterial,
   type JobCard,
-  type MaterialAvailabilityPreview,
 } from '@/services/work-order.service';
 import { documentService } from '@/services/document.service';
 import { auditService } from '@/services/audit.service';
@@ -68,10 +68,7 @@ export default function WorkOrderDetailPage() {
   // Rework count
   const [reworkCount, setReworkCount] = useState(0);
 
-  // Material availability preview for pending state
-  const [availabilityPreview, setAvailabilityPreview] = useState<MaterialAvailabilityPreview | null>(null);
-
-  const { isAdmin, isQc, isOperator, isManager } = usePermissions();
+  const { canProcurementWrite, isAdmin, isQc, isOperator, isManager } = usePermissions();
 
   const activeJobCard = useMemo(() => {
     if (!wo?.job_cards || wo.job_cards.length === 0) return null;
@@ -86,20 +83,6 @@ export default function WorkOrderDetailPage() {
       const res = await workOrderService.get(id);
       setWo(res.data);
       
-      // Load availability preview if pending
-      if (res.data.status === 'MATERIAL_PENDING') {
-        try {
-          const availRes = await workOrderService.checkMaterialAvailability({
-            product_id: res.data.product_id,
-            bom_id: res.data.bom_id,
-            quantity: Number(res.data.planned_quantity),
-          });
-          setAvailabilityPreview(availRes.data);
-        } catch {
-          // Ignore
-        }
-      }
-
       // Load rework count from audit logs (Requirement 12.4)
       if (res.data.status === 'REWORK' || res.data.status === 'QC_REJECTED') {
         try {
@@ -557,6 +540,12 @@ export default function WorkOrderDetailPage() {
     </div>
   );
 
+  const shortages = new Map<string, number>();
+  for (const row of wo.materials) {
+    const qty = Number(row.shortage_quantity);
+    if (qty > 0) shortages.set(row.material_id, (shortages.get(row.material_id) ?? 0) + qty);
+  }
+
   // Get actions from WO_STATUS_ACTIONS config (Requirement 10.1)
   let actions = WO_STATUS_ACTIONS[wo.status] || [];
   
@@ -717,6 +706,29 @@ export default function WorkOrderDetailPage() {
               {documentLoading && <span className="animate-spin">⏳</span>}
               <span>{documentLoading ? 'Preparing...' : 'Download Package'}</span>
             </button>
+            {(canProcurementWrite() || isAdmin()) && wo.status !== 'PLANNED' && (
+              <OrderPurchaseLinks workOrderId={wo.id} status={wo.status} pending={wo.status === 'MATERIAL_PENDING'} />
+            )}
+            {wo.status === 'PLANNED' && shortages.size > 0 && (canProcurementWrite() || isAdmin()) && (
+              <button
+                type="button"
+                disabled={actionPending}
+                className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                onClick={() => navigate('/procurement/purchase-orders', {
+                  state: {
+                    shortagePrefill: {
+                      lines: Array.from(shortages, ([material_id, quantity]) => ({
+                        material_id, quantity: Number(quantity.toPrecision(15)),
+                      })),
+                      notes: `Material shortage for work order ${wo.wo_number}`,
+                      expectedDelivery: wo.start_date?.slice(0, 10),
+                    },
+                  },
+                })}
+              >
+                Raise PO ({shortages.size})
+              </button>
+            )}
       {/* Action Buttons per status config */}
             {actions
               .filter((a: WorkOrderAction) => {
@@ -843,7 +855,7 @@ export default function WorkOrderDetailPage() {
               {wo.materials.map((m: WorkOrderMaterial) => {
                 const remaining = Number(m.required_quantity) - Number(m.issued_quantity);
                 const canIssue = remaining > 0 && wo.status === 'MATERIAL_RESERVED';
-                const availLine = availabilityPreview?.lines?.find((l) => l.material_id === m.material_id);
+
                 
                 return (
                   <tr key={m.id}>
@@ -852,7 +864,7 @@ export default function WorkOrderDetailPage() {
                     <td className="px-4 py-3 tabular-nums">{Number(m.required_quantity).toFixed(3)}</td>
                     {wo.status === 'MATERIAL_PENDING' && (
                       <td className="px-4 py-3 tabular-nums text-amber-600 font-medium">
-                        {availLine && Number(availLine.shortage_quantity) > 0 ? Number(availLine.shortage_quantity).toFixed(3) : '0.000'}
+                        {m.shortage_quantity == null ? '—' : Number(m.shortage_quantity).toFixed(3)}
                       </td>
                     )}
                     <td className="px-4 py-3 tabular-nums text-emerald-600">{Number(m.issued_quantity).toFixed(3)}</td>
