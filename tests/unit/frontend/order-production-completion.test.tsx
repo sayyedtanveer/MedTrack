@@ -84,12 +84,53 @@ it('asks to complete ready products before creating a partial delivery', async (
       </Routes>
     </MemoryRouter>
   </QueryClientProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Create Delivery Note' }))
+  const create = await screen.findByRole('button', { name: 'Create Delivery Note' })
+  expect(create).toBeDisabled()
+  const qty = screen.getByRole('spinbutton')
+  const change = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
+  change(qty, '1')
+  for (const [field, valid] of [[/Carrier/, ' Courier '], [/Tracking Number/, ' ABC '], [/Notes/, ' Gate 2 ']] as const) {
+    const input = screen.getByLabelText(field)
+    change(input, '  ')
+    expect(create).toBeDisabled()
+    fireEvent.click(create)
+    expect(mocks.get).not.toHaveBeenCalled()
+    change(input, valid)
+  }
+  for (const invalid of ['', '0', '-1', '2']) {
+    change(qty, invalid)
+    expect(create).toBeDisabled()
+  }
+  change(qty, '1')
+  expect(create).toBeEnabled()
+  fireEvent.click(create)
   expect(await screen.findByRole('dialog')).toBeVisible()
   expect(mocks.post).not.toHaveBeenCalled()
   fireEvent.click(await screen.findByRole('button', { name: 'Complete Ready Products' }))
   expect(await screen.findByText('Delivery created')).toBeVisible()
   expect(mocks.post).toHaveBeenCalledWith('/deliveries', expect.objectContaining({
+    carrier: 'Courier', tracking_number: 'ABC', notes: 'Gate 2',
     lines: [{ sales_order_line_id: 'line-0', quantity: 1 }],
+  }))
+})
+
+it('blocks shipping a legacy draft until all missing details are supplied', async () => {
+  const { ShipDeliveryButton } = await import('@/modules/delivery/components/ShipDeliveryButton')
+  const client = new QueryClient()
+  render(<QueryClientProvider client={client}>
+    <ShipDeliveryButton delivery={{ id: 'old', delivery_number: 'DN-OLD', carrier: 'Courier' }} />
+  </QueryClientProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Ship' }))
+  const confirm = await screen.findByRole('button', { name: 'Confirm shipment' })
+  expect(confirm).toBeDisabled()
+  fireEvent.change(screen.getByLabelText(/Tracking Number/), { target: { value: ' ABC ' } })
+  fireEvent.change(screen.getByLabelText(/Notes/), { target: { value: '   ' } })
+  expect(confirm).toBeDisabled()
+  expect(mocks.post).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText(/Notes/), { target: { value: ' Gate 2 ' } })
+  mocks.post.mockResolvedValue({ data: { id: 'old', status: 'SHIPPED' } })
+  fireEvent.click(confirm)
+  await waitFor(() => expect(mocks.post).toHaveBeenCalledWith('/deliveries/old/ship', {
+    carrier: 'Courier', tracking_number: 'ABC', notes: 'Gate 2',
   }))
 })

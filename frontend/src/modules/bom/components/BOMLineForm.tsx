@@ -57,7 +57,7 @@ export function BOMLineForm({ onAdd, onCancel }: BOMLineFormProps) {
   const compType: ComponentType = source === "product" ? productReference : "material"
   const [search, setSearch] = useState("")
   const [selected, setSelected] = useState<ComponentResult | null>(null)
-  const [qty, setQty] = useState("1")
+  const [qty, setQty] = useState("")
   const [scrap, setScrap] = useState("0")
   const [unitId, setUnitId] = useState("")
 
@@ -99,6 +99,7 @@ export function BOMLineForm({ onAdd, onCancel }: BOMLineFormProps) {
   })
 
   const handleSelect = (item: ComponentResult) => {
+    setQty("")
     setSelected(item)
     setSearch(item.label)
     setUnitId("")
@@ -111,9 +112,9 @@ export function BOMLineForm({ onAdd, onCancel }: BOMLineFormProps) {
   }
 
   const handleAdd = () => {
-    if (!selected || !selectedUnit) return
+    if (!selected || !selectedUnit || !(Number(qty) > 0)) return
     const line: BOMLineInput = {
-      quantity: parseFloat(qty) || 1,
+      quantity: Number(qty),
       scrap_percentage: parseFloat(scrap) || 0,
       unit_id: selectedUnit.id,
     }
@@ -252,6 +253,7 @@ export function BOMLineForm({ onAdd, onCancel }: BOMLineFormProps) {
             type="number"
             min="0.001"
             step="0.01"
+            aria-label="Quantity"
             value={qty}
             onChange={(e) => setQty(e.target.value)}
             placeholder="1"

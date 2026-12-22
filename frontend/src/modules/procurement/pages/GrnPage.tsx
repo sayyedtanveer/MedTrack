@@ -118,12 +118,7 @@ export default function GrnPage() {
         const poData = r.data
         setPoList(prev => [poData, ...prev.filter(p => p.id !== poData.id)])
         setPo(poData)
-        const q: Record<string, string> = {}
-        poData.lines.forEach((l) => {
-          const max = remaining(l)
-          q[l.id] = max > 0 ? String(max) : "0"
-        })
-        setQtyByLine(q)
+        setQtyByLine({})
 
         // Task 7.1: Fetch material records for cost comparison
         const uniqueMatIds = [...new Set(poData.lines.map((l) => l.material_id))]
@@ -190,7 +185,7 @@ export default function GrnPage() {
     setReasons({})
     setPo(fresh)
     setPoList(prev => [fresh, ...prev.filter(p => p.id !== fresh.id)])
-    setQtyByLine(Object.fromEntries(fresh.lines.map(l => [l.id, "0"])))
+    setQtyByLine({})
   }
 
   const submit = async () => {

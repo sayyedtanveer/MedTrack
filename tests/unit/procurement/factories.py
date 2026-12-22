@@ -18,6 +18,7 @@ async def receipt_line(session: AsyncSession, **fields) -> GRNLineModel:
     await session.flush()
     grn = await session.get(GoodsReceiptNoteModel, fields['grn_id'])
     quantity = fields['received_quantity']
+    fields.setdefault('accepted_quantity', quantity - fields.get('rejected_quantity', 0))
     line = PurchaseOrderLineModel(id=uuid4(), tenant_id=fields['tenant_id'], purchase_order_id=grn.purchase_order_id,
         material_id=fields['material_id'], quantity=quantity, unit_price=fields['unit_price'])
     session.add(line)

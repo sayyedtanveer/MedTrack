@@ -1,3 +1,4 @@
+import { ShipDeliveryButton } from "@/modules/delivery/components/ShipDeliveryButton"
 /**
  * Delivery Dashboard Page
  * Dispatch queue (orders ready for dispatch) and active deliveries tracking.
@@ -45,6 +46,7 @@ interface DeliveryItem {
   status: 'DRAFT' | 'PACKING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
   carrier?: string
   tracking_number?: string
+  notes?: string
   total_quantity?: number
 }
 
@@ -65,6 +67,7 @@ export default function DeliveryDashboardPage() {
   const queryClient = useQueryClient()
 
   // Cancel dialog state
+  const [cancelReason, setCancelReason] = useState("")
   const [cancelTarget, setCancelTarget] = useState<DeliveryItem | null>(null)
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
@@ -95,28 +98,6 @@ export default function DeliveryDashboardPage() {
     },
   })
 
-  // Ship delivery mutation
-  const shipMutation = useMutation({
-    mutationFn: async (deliveryId: string) => {
-      await apiClient.post(`/deliveries/${deliveryId}/ship`)
-    },
-    onSuccess: () => {
-      toast({
-        title: "Success",
-        description: "Delivery marked as shipped",
-      })
-      queryClient.invalidateQueries({ queryKey: ["active-deliveries"] })
-      queryClient.invalidateQueries({ queryKey: ["delivery-dispatch-queue"] })
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to mark delivery as shipped",
-        variant: "destructive",
-      })
-    },
-  })
-
   // Complete delivery mutation
   const completeMutation = useMutation({
     mutationFn: async (deliveryId: string) => {
@@ -143,7 +124,8 @@ export default function DeliveryDashboardPage() {
   // Cancel delivery mutation (Req 33.1, 33.2, 33.5)
   const cancelMutation = useMutation({
     mutationFn: async (deliveryId: string) => {
-      await apiClient.post(`/deliveries/${deliveryId}/cancel`)
+      if (!cancelReason.trim()) throw new Error("Enter a cancellation reason")
+      await apiClient.post(`/deliveries/${deliveryId}/cancel`, { reason: cancelReason.trim() })
     },
     onSuccess: () => {
       toast({
@@ -163,6 +145,7 @@ export default function DeliveryDashboardPage() {
   })
 
   const openCancelDialog = (delivery: DeliveryItem) => {
+    setCancelReason("")
     setCancelTarget(delivery)
     setCancelError(null)
     setCancelDialogOpen(true)
@@ -292,13 +275,7 @@ export default function DeliveryDashboardPage() {
                       <div className="flex items-center justify-end gap-2">
                         {/* Ship button for DRAFT/PACKING */}
                         {(delivery.status === 'DRAFT' || delivery.status === 'PACKING') && (
-                          <Button
-                            size="sm"
-                            onClick={() => shipMutation.mutate(delivery.id)}
-                            disabled={shipMutation.isPending || cancelMutation.isPending}
-                          >
-                            Ship
-                          </Button>
+                          <ShipDeliveryButton delivery={delivery} disabled={cancelMutation.isPending} />
                         )}
 
                         {/* Complete button for SHIPPED */}
@@ -373,6 +350,10 @@ export default function DeliveryDashboardPage() {
           </DialogHeader>
 
           {/* Inline error inside dialog — keep dialog closable (Req 33.5) */}
+          <label className="block text-sm">Cancellation reason *
+            <textarea required maxLength={500} className="mt-1 w-full rounded border p-2"
+              value={cancelReason} onChange={event => setCancelReason(event.target.value)} />
+          </label>
           {cancelError && (
             <div className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded text-sm">
               <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
@@ -391,7 +372,7 @@ export default function DeliveryDashboardPage() {
             <Button
               variant="destructive"
               onClick={() => cancelTarget && cancelMutation.mutate(cancelTarget.id)}
-              disabled={cancelMutation.isPending}
+              disabled={cancelMutation.isPending || !cancelReason.trim()}
             >
               {cancelMutation.isPending ? 'Cancelling...' : 'Yes, Cancel Delivery'}
             </Button>

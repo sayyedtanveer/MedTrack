@@ -82,8 +82,11 @@ it("opens the first variant form directly and saves the selected semi-finished i
   const material = await screen.findByRole("option", { name: /SF-001/ })
   expect(screen.getAllByRole("option")).toHaveLength(1)
   fireEvent.keyDown(material, { key: "Enter" })
+  expect(screen.getByRole("button", { name: "Create" })).toBeDisabled()
+  fireEvent.change(screen.getByLabelText("Standard cost (required)"), { target: { value: "12" } })
   fireEvent.click(screen.getByRole("button", { name: "Create" }))
   await waitFor(() => expect(api.createVariant).toHaveBeenCalledWith("template-id", expect.objectContaining({
+    standard_cost: 12,
     attribute_values: { COLOR: "Red" },
     material_id: "semi-id",
   })))

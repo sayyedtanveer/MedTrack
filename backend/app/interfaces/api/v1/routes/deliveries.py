@@ -93,7 +93,7 @@ async def get_delivery(
 async def ship_delivery(
     delivery_id: uuid.UUID,
     request: Request,
-    body: DeliveryShipRequest = DeliveryShipRequest(),
+    body: DeliveryShipRequest,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
     user_id: uuid.UUID = Depends(get_current_user_id),
 ):
@@ -106,6 +106,7 @@ async def ship_delivery(
                 shipped_by=user_id,
                 carrier=body.carrier,
                 tracking_number=body.tracking_number,
+                notes=body.notes,
             )
             await session.commit()
             return delivery
@@ -152,7 +153,7 @@ async def deliver_delivery(
 async def cancel_delivery(
     delivery_id: uuid.UUID,
     request: Request,
-    body: DeliveryCancelRequest = DeliveryCancelRequest(),
+    body: DeliveryCancelRequest,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
     user_id: uuid.UUID = Depends(get_current_user_id),
 ):

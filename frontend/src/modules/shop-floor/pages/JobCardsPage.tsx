@@ -58,10 +58,10 @@ export default function JobCardsPage() {
   };
 
   const handleComplete = async (jcId: string) => {
-    if (!woId || pendingId) return;
+    if (!woId || pendingId || !remarks.trim()) return;
     setPendingId(jcId);
     try {
-      await workOrderService.completeJobCard(woId, jcId, remarks || undefined);
+      await workOrderService.completeJobCard(woId, jcId, remarks.trim());
       setShowRemarks(null);
       setRemarks('');
       setProdJcId(null);
@@ -285,7 +285,7 @@ export default function JobCardsPage() {
                   <textarea
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
-                    placeholder="Add completion remarks (optional)…"
+                    required placeholder="Enter completion remarks (required)"
                     rows={2}
                     className="w-full rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none"
                     autoFocus
@@ -309,7 +309,7 @@ export default function JobCardsPage() {
                 {jc.status === 'IN_PROGRESS' && showRemarks !== jc.id && (
                   <>
                     <button
-                      onClick={() => setShowRemarks(jc.id)}
+                      onClick={() => { setRemarks(''); setShowRemarks(jc.id); }}
                       className="flex-1 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-[0.98] py-3 text-sm font-semibold transition-all"
                     >
                       ✓ Complete
@@ -328,7 +328,7 @@ export default function JobCardsPage() {
                     <button
                       id={`btn-complete-jc-${jc.id}`}
                       onClick={() => handleComplete(jc.id)}
-                      disabled={!!pendingId}
+                      disabled={!!pendingId || !remarks.trim()}
                       className="flex-1 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-[0.98] disabled:opacity-50 py-3 text-sm font-semibold transition-all"
                     >
                       {isWorking ? '…' : '✓ Confirm Complete'}

@@ -35,7 +35,7 @@ export default function SupplierPortalInvoiceCreatePage() {
   const [supplierRef, setSupplierRef] = useState("")
   const [invoiceDate, setInvoiceDate] = useState(today())
   const [dueDate, setDueDate] = useState(plusDays(30))
-  const [subtotal, setSubtotal] = useState("0")
+  const [subtotal, setSubtotal] = useState("")
   const [taxAmount, setTaxAmount] = useState("0")
   const [notes, setNotes] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -61,16 +61,18 @@ export default function SupplierPortalInvoiceCreatePage() {
     setTaxAmount("0")
   }
 
+  const invoiceReady = Boolean(supplierRef.trim() && invoiceDate && dueDate >= invoiceDate
+    && Number(subtotal) > 0 && Number(taxAmount) >= 0 && grandTotal > 0)
   const submitInvoice = async () => {
-    if (!invoiceDate || !dueDate || Number(subtotal) <= 0 || grandTotal <= 0) {
-      toast({ title: "Invoice date, due date, and positive amount are required", variant: "destructive" })
+    if (!invoiceReady) {
+      toast({ title: "Enter a reference, valid dates and a positive amount", variant: "destructive" })
       return
     }
 
     try {
       await supplyChainApi.supplierCreateInvoice({
         purchase_order_id: poId || undefined,
-        supplier_invoice_ref: supplierRef || undefined,
+        supplier_invoice_ref: supplierRef.trim(),
         invoice_date: invoiceDate,
         due_date: dueDate,
         subtotal: Number(subtotal),
@@ -98,7 +100,7 @@ export default function SupplierPortalInvoiceCreatePage() {
         backHref="/supplier-portal/invoices"
         backLabel="Invoices"
         actions={
-          <Button onClick={submitInvoice} className="w-full sm:w-auto">
+          <Button disabled={!invoiceReady} onClick={submitInvoice} className="w-full sm:w-auto">
             <ScrollText className="h-4 w-4" />
             Submit invoice
           </Button>
@@ -145,7 +147,7 @@ export default function SupplierPortalInvoiceCreatePage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label>Supplier invoice reference</Label>
+              <Label>Supplier invoice reference *</Label>
               <Input value={supplierRef} onChange={(event) => setSupplierRef(event.target.value)} />
             </div>
             <div className="space-y-2">
@@ -201,7 +203,7 @@ export default function SupplierPortalInvoiceCreatePage() {
               </div>
             </div>
           </div>
-          <Button onClick={submitInvoice} className="w-full">
+          <Button disabled={!invoiceReady} onClick={submitInvoice} className="w-full">
             Submit invoice
           </Button>
         </article>

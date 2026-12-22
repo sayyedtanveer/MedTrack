@@ -92,7 +92,7 @@ class StartJobCardRequest(BaseModel):
 
 
 class CompleteJobCardRequest(BaseModel):
-    remarks: Optional[str] = None
+    remarks: str = Field(min_length=1, pattern=r"\S")
     operator_notes: Optional[str] = None
     lines: Optional[List[WorkOrderLineCreateRequest]] = None
     produced_quantity: Optional[Decimal] = Field(default=None, ge=0)

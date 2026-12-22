@@ -1,39 +1,18 @@
-/**
- * DispatchPanel Component
- *
- * Embedded in SalesOrderDetailPage for orders in READY_FOR_DISPATCH status.
- * Handles:
- * - Creating a delivery note (POST /deliveries) with partial-dispatch support
- * - Displaying all delivery notes for the SO with their statuses
- * - "Mark as Shipped" for DRAFT deliveries
- * - "Mark as Delivered" for SHIPPED deliveries
- * - No action buttons for DELIVERED deliveries
- * - Per-line quantity inputs with validation (≤ allocated - dispatched)
- * - API error handling via toast notification, retaining button state
- *
- * Requirements: 1.1–1.8, 20.1–20.7
- */
-
+import { ShipDeliveryButton } from "@/modules/delivery/components/ShipDeliveryButton"
 import { useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Link } from 'react-router-dom';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/shared';
 import { toast } from '@/hooks/use-toast';
-import { apiClient } from '@/services/api-client';
 import { deliveryService, type Delivery } from '@/services/delivery.service';
-import type { SalesOrder, SalesOrderLine } from '@/types/sales.types';
+import type { SalesOrder } from '@/types/sales.types';
 import {
-  Truck,
   Package,
-  Plus,
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -45,9 +24,6 @@ interface DispatchPanelProps {
   onOrderUpdate?: () => void;
 }
 
-/** Per-line dispatch quantity state for the create-delivery form */
-type LineQuantities = Record<string, number>;
-
 // ─── Delivery status color map ───────────────────────────────────────────────
 
 const DELIVERY_STATUS_COLORS: Record<string, string> = {
@@ -58,43 +34,6 @@ const DELIVERY_STATUS_COLORS: Record<string, string> = {
   CANCELLED: 'border-red-200 bg-red-50 text-red-700',
 };
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-/** Max dispatchable quantity for a line = allocated - dispatched */
-function maxDispatchable(line: SalesOrderLine): number {
-  const allocated = Number(line.allocated_qty ?? 0);
-  const dispatched = Number(line.shipped_qty ?? 0);
-  return Math.max(0, allocated - dispatched);
-}
-
-/** Default per-line quantities: fill with max dispatchable */
-function defaultLineQuantities(lines: SalesOrderLine[]): LineQuantities {
-  return Object.fromEntries(
-    lines.map((l) => [l.id, maxDispatchable(l)])
-  );
-}
-
-/** Build the POST /deliveries payload from the order and chosen quantities */
-function buildCreateDeliveryPayload(
-  order: SalesOrder,
-  lineQuantities: LineQuantities
-): object {
-  const lines = order.lines
-    .filter((l) => {
-      const qty = lineQuantities[l.id] ?? 0;
-      return qty > 0;
-    })
-    .map((l) => ({
-      sales_order_line_id: l.id,
-      quantity: lineQuantities[l.id] ?? 0,
-    }));
-
-  return {
-    sales_order_id: order.id,
-    lines,
-  };
-}
-
 // ─── API hooks ───────────────────────────────────────────────────────────────
 
 function useDeliveries(salesOrderId: string) {
@@ -103,30 +42,6 @@ function useDeliveries(salesOrderId: string) {
     queryFn: () => deliveryService.list({ sales_order_id: salesOrderId }),
     enabled: Boolean(salesOrderId),
     staleTime: 15_000,
-  });
-}
-
-function useCreateDelivery(onSuccess: (d: Delivery) => void) {
-  return useMutation<Delivery, Error, object>({
-    mutationFn: async (payload: object) => {
-      const { data } = await apiClient.post<Delivery>('/deliveries', payload);
-      return data;
-    },
-    onSuccess,
-  });
-}
-
-function useShipDelivery(salesOrderId: string) {
-  const queryClient = useQueryClient();
-  return useMutation<Delivery, Error, { deliveryId: string; carrier?: string; trackingNumber?: string }>({
-    mutationFn: ({ deliveryId, carrier, trackingNumber }) =>
-      deliveryService.ship(deliveryId, {
-        carrier: carrier ?? undefined,
-        tracking_number: trackingNumber ?? undefined,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['deliveries', salesOrderId] });
-    },
   });
 }
 
@@ -141,164 +56,15 @@ function useDeliverDelivery(salesOrderId: string, onOrderUpdate?: () => void) {
   });
 }
 
-// ─── CreateDeliveryForm ──────────────────────────────────────────────────────
-
-interface CreateDeliveryFormProps {
-  order: SalesOrder;
-  onCreated: (delivery: Delivery) => void;
-}
-
-function CreateDeliveryForm({ order, onCreated }: CreateDeliveryFormProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [lineQtys, setLineQtys] = useState<LineQuantities>(() =>
-    defaultLineQuantities(order.lines)
-  );
-  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
-
-  const createMutation = useCreateDelivery((delivery) => {
-    onCreated(delivery);
-    toast({ title: 'Delivery note created', description: `Delivery ${delivery.delivery_number} created.` });
-    setExpanded(false);
-  });
-
-  const handleQtyChange = useCallback(
-    (lineId: string, value: string) => {
-      const num = parseInt(value, 10);
-      const line = order.lines.find((l) => l.id === lineId);
-      if (!line) return;
-      const max = maxDispatchable(line);
-      const errors: Record<string, string> = { ...validationErrors };
-
-      if (isNaN(num) || num < 0) {
-        errors[lineId] = 'Enter a valid quantity';
-      } else if (num > max) {
-        // Req 20.7: reject quantities exceeding remaining dispatchable
-        errors[lineId] = `Maximum dispatchable: ${max}`;
-      } else {
-        delete errors[lineId];
-      }
-      setValidationErrors(errors);
-      setLineQtys((prev) => ({ ...prev, [lineId]: isNaN(num) ? 0 : num }));
-    },
-    [order.lines, validationErrors]
-  );
-
-  const hasAnyQty = Object.values(lineQtys).some((q) => q > 0);
-  const hasErrors = Object.keys(validationErrors).length > 0;
-  const canSubmit = hasAnyQty && !hasErrors && !createMutation.isPending;
-
-  const handleSubmit = () => {
-    if (!canSubmit) return;
-    const payload = buildCreateDeliveryPayload(order, lineQtys);
-    createMutation.mutate(payload, {
-      onError: (err) => {
-        // Req 1.3: show toast, retain button state
-        toast({
-          title: 'Could not create delivery',
-          description: err.message,
-          variant: 'destructive',
-        });
-      },
-    });
-  };
-
-  // Lines that have remaining dispatchable qty
-  const dispatchableLines = order.lines.filter((l) => maxDispatchable(l) > 0);
-
-  if (dispatchableLines.length === 0) {
-    return (
-      <p className="text-sm text-gray-500 italic">All allocated quantities have been dispatched.</p>
-    );
-  }
-
-  return (
-    <div className="border rounded-lg overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setExpanded((e) => !e)}
-        className="w-full flex items-center justify-between px-4 py-3 bg-teal-50 hover:bg-teal-100 transition-colors text-teal-800 font-medium text-sm"
-      >
-        <span className="flex items-center gap-2">
-          <Plus className="h-4 w-4" />
-          Create Delivery Note
-        </span>
-        {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-      </button>
-
-      {expanded && (
-        <div className="p-4 space-y-4 bg-white">
-          {/* Per-line quantity inputs (Req 20.1) */}
-          <div className="space-y-3">
-            <p className="text-xs text-gray-500">
-              Enter dispatch quantity per line (max = allocated − dispatched).
-            </p>
-            {dispatchableLines.map((line) => {
-              const max = maxDispatchable(line);
-              const val = lineQtys[line.id] ?? 0;
-              const err = validationErrors[line.id];
-              return (
-                <div key={line.id} className="flex items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <Label className="text-sm font-medium text-gray-800 truncate block">
-                      {line.product_name || line.product_id}
-                    </Label>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      Allocated: {Number(line.allocated_qty ?? 0)} &bull; Dispatched: {Number(line.shipped_qty ?? 0)} &bull; Remaining: {max}
-                    </p>
-                  </div>
-                  <div className="w-28 shrink-0">
-                    <Input
-                      type="number"
-                      min={0}
-                      max={max}
-                      value={val}
-                      onChange={(e) => handleQtyChange(line.id, e.target.value)}
-                      className={cn('text-right', err ? 'border-red-400 focus-visible:ring-red-400' : '')}
-                    />
-                    {err && <p className="text-xs text-red-500 mt-1">{err}</p>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {createMutation.isError && (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertDescription>{createMutation.error?.message}</AlertDescription>
-            </Alert>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setExpanded(false)} disabled={createMutation.isPending}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              disabled={!canSubmit}
-              onClick={handleSubmit}
-              className="bg-teal-600 hover:bg-teal-700"
-            >
-              {createMutation.isPending ? 'Creating…' : 'Create Delivery Note'}
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ─── DeliveryRow ─────────────────────────────────────────────────────────────
 
 interface DeliveryRowProps {
   delivery: Delivery;
-  onShip: (id: string) => void;
   onDeliver: (id: string) => void;
-  shipLoading: boolean;
   deliverLoading: boolean;
 }
 
-function DeliveryRow({ delivery, onShip, onDeliver, shipLoading, deliverLoading }: DeliveryRowProps) {
+function DeliveryRow({ delivery, onDeliver, deliverLoading }: DeliveryRowProps) {
   const status = delivery.status.toUpperCase();
 
   return (
@@ -343,17 +109,8 @@ function DeliveryRow({ delivery, onShip, onDeliver, shipLoading, deliverLoading 
 
       {/* Action buttons — Req 1.5 */}
       <div className="shrink-0">
-        {status === 'DRAFT' && (
-          // Req 1.6: "Mark as Shipped" for DRAFT
-          <Button
-            size="sm"
-            disabled={shipLoading}
-            onClick={() => onShip(delivery.id)}
-            className="bg-blue-600 hover:bg-blue-700"
-          >
-            <Truck className="mr-2 h-4 w-4" />
-            {shipLoading ? 'Shipping…' : 'Mark as Shipped'}
-          </Button>
+        {(status === 'DRAFT' || status === 'PACKING') && (
+          <ShipDeliveryButton delivery={delivery} />
         )}
         {status === 'SHIPPED' && (
           // Req 1.8: "Mark as Delivered" for SHIPPED
@@ -376,8 +133,6 @@ function DeliveryRow({ delivery, onShip, onDeliver, shipLoading, deliverLoading 
 // ─── DispatchPanel (Main Export) ─────────────────────────────────────────────
 
 export default function DispatchPanel({ order, onOrderUpdate }: DispatchPanelProps) {
-  const queryClient = useQueryClient();
-  const [shippingId, setShippingId] = useState<string | null>(null);
   const [deliveringId, setDeliveringId] = useState<string | null>(null);
 
   const {
@@ -387,29 +142,7 @@ export default function DispatchPanel({ order, onOrderUpdate }: DispatchPanelPro
     refetch: refetchDeliveries,
   } = useDeliveries(order.id);
 
-  const shipMutation = useShipDelivery(order.id);
   const deliverMutation = useDeliverDelivery(order.id, onOrderUpdate);
-
-  const handleShip = useCallback(
-    (deliveryId: string) => {
-      setShippingId(deliveryId);
-      shipMutation.mutate(
-        { deliveryId },
-        {
-          onError: (err) => {
-            // Req 1.7: toast error, retain button state
-            toast({
-              title: 'Could not mark as shipped',
-              description: err.message,
-              variant: 'destructive',
-            });
-          },
-          onSettled: () => setShippingId(null),
-        }
-      );
-    },
-    [shipMutation]
-  );
 
   const handleDeliver = useCallback(
     (deliveryId: string) => {
@@ -429,16 +162,6 @@ export default function DispatchPanel({ order, onOrderUpdate }: DispatchPanelPro
     [deliverMutation]
   );
 
-  // Req 1.4: after delivery note created, refresh list
-  const handleDeliveryCreated = useCallback(
-    () => {
-      void queryClient.invalidateQueries({ queryKey: ['deliveries', order.id] });
-      void queryClient.invalidateQueries({ queryKey: ['active-deliveries'] });
-      void queryClient.invalidateQueries({ queryKey: ['delivery-dispatch-queue'] });
-    },
-    [queryClient, order.id]
-  );
-
   return (
     <Card data-testid="dispatch-panel">
       <CardHeader>
@@ -451,11 +174,9 @@ export default function DispatchPanel({ order, onOrderUpdate }: DispatchPanelPro
         {/* Per-line dispatch tracking — Req 20.3 */}
         <DispatchLineTracking order={order} />
 
-        {/* Create delivery note form — Req 1.2, 20.1 */}
-        <div>
-          <h4 className="text-sm font-semibold text-gray-700 mb-2">Create Delivery Note</h4>
-          <CreateDeliveryForm order={order} onCreated={handleDeliveryCreated} />
-        </div>
+        <Button asChild>
+          <Link to={`/sales/orders/${order.id}/delivery/new`}>Create Delivery Note</Link>
+        </Button>
 
         {/* Delivery notes list — Req 1.4, 20.4 */}
         <div>
@@ -504,9 +225,7 @@ export default function DispatchPanel({ order, onOrderUpdate }: DispatchPanelPro
                 <DeliveryRow
                   key={delivery.id}
                   delivery={delivery}
-                  onShip={handleShip}
                   onDeliver={handleDeliver}
-                  shipLoading={shippingId === delivery.id && shipMutation.isPending}
                   deliverLoading={deliveringId === delivery.id && deliverMutation.isPending}
                 />
               ))}

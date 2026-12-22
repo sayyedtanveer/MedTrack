@@ -135,8 +135,8 @@ export default function SupplierPortalPage() {
   const [hasRequestedMaterials, setHasRequestedMaterials] = useState(false)
   const [poForQuote, setPoForQuote] = useState<string>("none")
   const [matId, setMatId] = useState("")
-  const [qQty, setQQty] = useState("1")
-  const [qPrice, setQPrice] = useState("0")
+  const [qQty, setQQty] = useState("")
+  const [qPrice, setQPrice] = useState("")
   const [validUntil, setValidUntil] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -222,9 +222,10 @@ export default function SupplierPortalPage() {
     }
   }
 
+  const quoteReady = Boolean(matId && Number(qQty) > 0 && Number(qPrice) > 0)
   const submitQuote = async () => {
-    if (!matId || !qPrice) {
-      toast({ title: "Material and unit price required", variant: "destructive" })
+    if (!quoteReady) {
+      toast({ title: "Material, quantity and unit price required", variant: "destructive" })
       return
     }
 
@@ -236,6 +237,8 @@ export default function SupplierPortalPage() {
         valid_until: validUntil || undefined,
         purchase_order_id: poForQuote !== "none" ? poForQuote : undefined,
       })
+      setQQty("")
+      setQPrice("")
       toast({ title: "Quotation submitted" })
     } catch {
       console.error("submitQuote error")
@@ -532,7 +535,7 @@ export default function SupplierPortalPage() {
               <Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
             </div>
 
-            <Button onClick={submitQuote} className="w-full sm:w-auto">
+            <Button disabled={!quoteReady} onClick={submitQuote} className="w-full sm:w-auto">
               Submit quotation
             </Button>
           </section>

@@ -103,7 +103,7 @@ async def test_delivery_ship_endpoint_exists(
     # Try to ship a non-existent delivery (will 404)
     resp = await async_client.post(
         f"/api/v1/deliveries/{fake_delivery_id}/ship",
-        json={"carrier": "FedEx", "tracking_number": "ABC123"},
+        json={"carrier": "FedEx", "tracking_number": "ABC123", "notes": "Receiving desk"},
         headers=admin_user["headers"],
     )
     # Should return 404 (not found) or 400 (bad request), not 405 (method not allowed)

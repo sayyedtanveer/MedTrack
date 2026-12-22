@@ -75,6 +75,8 @@ it('requires an explicit active unit even when the component has a stock unit', 
   fireEvent.keyDown(unit, { key: 'Enter' })
   expect(screen.getAllByRole('option')).toHaveLength(1)
   fireEvent.click(screen.getByRole('option', { name: 'PCS — Pieces' }))
+  expect(addLine).toBeDisabled()
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity' }), { target: { value: '1' } })
   fireEvent.click(addLine)
   expect(onAdd).toHaveBeenCalledWith({ material_id: 'board', unit_id: 'pcs', quantity: 1, scrap_percentage: 0 })
 
@@ -87,6 +89,8 @@ it('requires an explicit active unit even when the component has a stock unit', 
   await waitFor(() => expect(semiUnit).toBeEnabled())
   fireEvent.keyDown(semiUnit, { key: 'Enter' })
   fireEvent.click(await screen.findByRole('option', { name: 'PCS — Pieces' }))
+  expect(addLine).toBeDisabled()
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Quantity' }), { target: { value: '1' } })
   fireEvent.click(addLine)
   expect(onAdd).toHaveBeenLastCalledWith({ material_id: 'seat', unit_id: 'pcs', quantity: 1, scrap_percentage: 0 })
 })

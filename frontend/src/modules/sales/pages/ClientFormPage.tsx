@@ -93,6 +93,10 @@ export default function ClientFormPage() {
   }, [isEditing, id]);
 
   const handleSave = async () => {
+    if (!formData.name?.trim()) {
+      setError('Client name is required');
+      return;
+    }
     // Basic validations
     if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
       setError("Please enter a valid email address.");
@@ -110,7 +114,7 @@ export default function ClientFormPage() {
     try {
       if (isEditing && id) {
         await clientsApi.update(id, {
-          name: formData.name,
+          name: formData.name.trim(),
           email: formData.email,
           phone: formData.phone,
           address: formData.address,
@@ -125,7 +129,7 @@ export default function ClientFormPage() {
 
         await clientsApi.create({
           ...(codeToSend ? { code: codeToSend } : {}),
-          name: formData.name || '',
+          name: formData.name.trim(),
           email: formData.email,
           phone: formData.phone,
           address: formData.address,
@@ -306,7 +310,7 @@ export default function ClientFormPage() {
         <Button variant="outline" onClick={() => navigate('/sales/clients')}>
           Cancel
         </Button>
-        <Button onClick={handleSave} disabled={saving} className="bg-blue-600 hover:bg-blue-700">
+        <Button onClick={handleSave} disabled={saving || !formData.name?.trim()} className="bg-blue-600 hover:bg-blue-700">
           <Save className="mr-2 h-4 w-4" />
           {saving ? 'Saving...' : 'Save Client'}
         </Button>

@@ -54,8 +54,8 @@ export default function QualityModulePage() {
   const [refId, setRefId] = useState("")
   const [matId, setMatId] = useState("")
   const [whId, setWhId] = useState("")
-  const [qty, setQty] = useState("1")
-  const [result, setResult] = useState<"pass" | "fail">("pass")
+  const [qty, setQty] = useState("")
+  const [result, setResult] = useState<"pass" | "fail" | "">("")
   const [remarks, setRemarks] = useState("")
 
   const [ncrInspectionId, setNcrInspectionId] = useState("")
@@ -149,9 +149,14 @@ export default function QualityModulePage() {
     loadAll().catch(() => toast({ title: "Failed to load quality data", variant: "destructive" }))
   }, [toast])
 
+  const inspectionReady = Boolean(refId.trim() && matId && whId && result && remarks.trim()
+    && Number.isFinite(Number(qty)) && Number(qty) > 0
+    && detailRows.every(row => row.measured_value.trim() && (result !== "pass" || row.is_passed)))
+  const ncrReady = Boolean(ncrInspectionId.trim() && ncrReason.trim())
+
   const submitInspection = async () => {
-    if (!refId || !matId || !whId || !qty) {
-      toast({ title: "Fill reference id, material, warehouse, quantity", variant: "destructive" })
+    if (!inspectionReady) {
+      toast({ title: "Complete all inspection fields", variant: "destructive" })
       return
     }
     try {
@@ -162,7 +167,7 @@ export default function QualityModulePage() {
         quantity: Number(qty),
         warehouse_location_id: whId,
         result: result === "pass" ? "pass" : "fail",
-        remarks: remarks || undefined,
+        remarks: remarks.trim(),
         details:
           detailRows.length > 0
             ? detailRows.map((d) => ({
@@ -174,6 +179,11 @@ export default function QualityModulePage() {
               }))
             : undefined,
       })
+      setResult("")
+      setRemarks("")
+      setQty("")
+      setRefId("")
+      setDetailRows(rows => rows.map(row => ({ ...row, measured_value: "", is_passed: false })))
       toast({ title: "Inspection recorded" })
       await loadAll()
     } catch (e: unknown) {
@@ -251,17 +261,20 @@ export default function QualityModulePage() {
   }
 
   const submitNCR = async () => {
-    if (!ncrInspectionId) {
-      toast({ title: "Inspection id required", variant: "destructive" })
+    if (!ncrReady) {
+      toast({ title: "Inspection ID and reason required", variant: "destructive" })
       return
     }
     try {
       await supplyChainApi.createNCR({
         inspection_id: ncrInspectionId,
         ncr_type: ncrType,
-        reason: ncrReason || undefined,
+        reason: ncrReason.trim(),
         action_taken: ncrAction || undefined,
       })
+      setNcrReason("")
+      setNcrInspectionId("")
+      setNcrAction("")
       toast({ title: "NCR created" })
       await loadAll()
     } catch {
@@ -378,10 +391,11 @@ export default function QualityModulePage() {
             </div>
           )}
           <div className="space-y-2">
-            <Label>Remarks</Label>
+            <Label>Inspection remarks *</Label>
             <Textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={2} />
           </div>
-          <Button onClick={submitInspection} disabled={!canQualityWrite()}>
+          {!inspectionReady && <p className="text-sm text-muted-foreground">Enter the receipt, material, warehouse, positive quantity, measurements and remarks. Choose Pass or Fail. A pass requires every check to pass.</p>}
+          <Button onClick={submitInspection} disabled={!canQualityWrite() || !inspectionReady}>
             Submit inspection
           </Button>
         </TabsContent>
@@ -429,14 +443,14 @@ export default function QualityModulePage() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Reason</Label>
+              <Label>Reason *</Label>
               <Textarea value={ncrReason} onChange={(e) => setNcrReason(e.target.value)} />
             </div>
             <div className="space-y-2">
               <Label>Action taken</Label>
               <Textarea value={ncrAction} onChange={(e) => setNcrAction(e.target.value)} />
             </div>
-            <Button onClick={submitNCR}>Save NCR</Button>
+            <Button disabled={!ncrReady || !canQualityWrite()} onClick={submitNCR}>Save NCR</Button>
           </div>
           <Table>
             <TableHeader>

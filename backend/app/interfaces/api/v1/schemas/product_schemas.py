@@ -80,7 +80,7 @@ class CreateItemVariantRequest(BaseModel):
         default=None,
         description="Optional finished-goods inventory material linked to this variant.",
     )
-    standard_cost: Decimal = Decimal("0")
+    standard_cost: Decimal = Field(ge=0)
     selling_price: Optional[Decimal] = None
 
 

@@ -47,7 +47,7 @@ export default function WorkOrderCreatePage() {
   const [form, setForm] = useState<CreateWorkOrderPayload>({
     product_id: '',
     bom_id: '',
-    planned_quantity: 1,
+    planned_quantity: 0,
     start_date: today(),
     due_date: nextWeek(),
     priority: 'NORMAL',
@@ -198,6 +198,7 @@ export default function WorkOrderCreatePage() {
   }, [form.bom_id, form.planned_quantity, form.product_id]);
 
   const createWorkOrder = async () => {
+    if (!form.product_id || !form.bom_id || !(Number(form.planned_quantity) > 0)) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -426,7 +427,7 @@ export default function WorkOrderCreatePage() {
                   min="0.001"
                   step="0.001"
                   required
-                  value={form.planned_quantity}
+                  value={form.planned_quantity || ''}
                   onChange={(event) => setField('planned_quantity', Number(event.target.value))}
                   className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
                 />
@@ -637,7 +638,7 @@ export default function WorkOrderCreatePage() {
               <Button type="button" variant="outline" className="flex-1" onClick={() => navigate('/work-orders')}>
                 Cancel
               </Button>
-              <Button id="btn-submit-work-order" type="submit" className="flex-1" disabled={submitting}>
+              <Button id="btn-submit-work-order" type="submit" className="flex-1" disabled={submitting || !form.product_id || !form.bom_id || !(Number(form.planned_quantity) > 0)}>
                 {submitting ? 'Creating...' : 'Create Work Order'}
               </Button>
             </div>

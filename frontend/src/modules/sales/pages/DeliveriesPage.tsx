@@ -1,10 +1,11 @@
+import { ShipDeliveryButton } from "@/modules/delivery/components/ShipDeliveryButton"
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
+import { Link } from "react-router-dom"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "@/hooks/use-toast"
@@ -23,9 +24,6 @@ const statusClass: Record<string, string> = {
 export default function DeliveriesPage() {
   const queryClient = useQueryClient()
   const [selectedOrderId, setSelectedOrderId] = useState("")
-  const [carrier, setCarrier] = useState("")
-  const [trackingNumber, setTrackingNumber] = useState("")
-
   const { data: deliveries = [], isLoading } = useQuery({
     queryKey: ["deliveries"],
     queryFn: () => deliveryService.list(),
@@ -36,54 +34,11 @@ export default function DeliveriesPage() {
     queryFn: () => ordersApi.list(50, 0, undefined, OrderStatus.READY),
   })
 
-  const { data: selectedOrder } = useQuery({
-    queryKey: ["sales-order", selectedOrderId],
-    queryFn: () => ordersApi.get(selectedOrderId),
-    enabled: Boolean(selectedOrderId),
-  })
-
   const deliveryOrderLookup = useMemo(() => {
     const map = new Map<string, string>()
     readyOrders?.items.forEach((order) => map.set(order.id, order.order_number))
     return map
   }, [readyOrders])
-
-  const createMutation = useMutation({
-    mutationFn: async () => {
-      if (!selectedOrder) throw new Error("Select an order before creating delivery.")
-      return deliveryService.createFromOrder(selectedOrder, {
-        carrier,
-        tracking_number: trackingNumber,
-      })
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["deliveries"] })
-      queryClient.invalidateQueries({ queryKey: ["sales-orders"] })
-      setSelectedOrderId("")
-      setCarrier("")
-      setTrackingNumber("")
-      toast({ title: "Delivery created", description: "The delivery document is now ready for shipment." })
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Delivery creation failed",
-        description: error?.response?.data?.detail || error?.message || "Unable to create delivery.",
-        variant: "destructive",
-      })
-    },
-  })
-
-  const shipMutation = useMutation({
-    mutationFn: (delivery: Delivery) =>
-      deliveryService.ship(delivery.id, {
-        carrier: delivery.carrier || undefined,
-        tracking_number: delivery.tracking_number || undefined,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["deliveries"] })
-      queryClient.invalidateQueries({ queryKey: ["sales-orders"] })
-    },
-  })
 
   const deliverMutation = useMutation({
     mutationFn: (delivery: Delivery) => deliveryService.deliver(delivery.id),
@@ -110,7 +65,7 @@ export default function DeliveriesPage() {
           </CardTitle>
           <CardDescription>Only ready sales orders with allocated stock are shown.</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end">
+        <CardContent className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
           <div className="space-y-2">
             <Label>Sales Order</Label>
             <Select value={selectedOrderId} onValueChange={setSelectedOrderId}>
@@ -126,17 +81,9 @@ export default function DeliveriesPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-2">
-            <Label>Carrier</Label>
-            <Input value={carrier} onChange={(event) => setCarrier(event.target.value)} placeholder="Carrier" />
-          </div>
-          <div className="space-y-2">
-            <Label>Tracking</Label>
-            <Input value={trackingNumber} onChange={(event) => setTrackingNumber(event.target.value)} placeholder="Tracking no." />
-          </div>
-          <Button disabled={!selectedOrder || createMutation.isPending} onClick={() => createMutation.mutate()}>
-            {createMutation.isPending ? "Creating..." : "Create"}
-          </Button>
+          {selectedOrderId ? (
+            <Button asChild><Link to={`/sales/orders/${selectedOrderId}/delivery/new`}>Enter shipping details</Link></Button>
+          ) : <Button disabled>Enter shipping details</Button>}
         </CardContent>
       </Card>
 
@@ -183,9 +130,7 @@ export default function DeliveriesPage() {
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-2">
                           {["DRAFT", "PACKING"].includes(delivery.status) && (
-                            <Button size="sm" variant="outline" onClick={() => shipMutation.mutate(delivery)}>
-                              Ship
-                            </Button>
+                            <ShipDeliveryButton delivery={delivery} />
                           )}
                           {delivery.status === "SHIPPED" && (
                             <Button size="sm" onClick={() => deliverMutation.mutate(delivery)}>

@@ -96,17 +96,20 @@ export default function NewSupplierInvoicePage() {
     },
   })
 
+  const invoiceReady = Boolean(formData.supplier_id && formData.supplier_invoice_ref.trim()
+    && formData.invoice_date && formData.due_date >= formData.invoice_date
+    && formData.subtotal > 0 && formData.tax_amount >= 0)
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!formData.supplier_id) {
+    if (!invoiceReady) {
       toast({
         title: "Validation Error",
-        description: "Supplier is required",
+        description: "Check the supplier, invoice reference, dates and amount",
         variant: "destructive",
       })
       return
     }
-    createMutation.mutate(formData)
+    createMutation.mutate({ ...formData, supplier_invoice_ref: formData.supplier_invoice_ref.trim() })
   }
 
   return (
@@ -149,7 +152,7 @@ export default function NewSupplierInvoicePage() {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium">Supplier Invoice Ref</label>
+                <label className="text-sm font-medium">Supplier Invoice Ref *</label>
                 <Input
                   name="supplier_invoice_ref"
                   placeholder="e.g. INV-99812A"
@@ -204,7 +207,7 @@ export default function NewSupplierInvoicePage() {
                 <Input
                   type="date"
                   name="due_date"
-                  value={formData.due_date}
+                  min={formData.invoice_date} value={formData.due_date}
                   onChange={handleChange}
                   required
                 />
@@ -221,7 +224,7 @@ export default function NewSupplierInvoicePage() {
                     step="0.01"
                     name="subtotal"
                     className="pl-7"
-                    value={formData.subtotal}
+                    min="0.01" value={formData.subtotal || ""}
                     onChange={handleChange}
                     required
                   />
@@ -236,7 +239,7 @@ export default function NewSupplierInvoicePage() {
                     step="0.01"
                     name="tax_amount"
                     className="pl-7"
-                    value={formData.tax_amount}
+                    min="0" value={formData.tax_amount}
                     onChange={handleChange}
                   />
                 </div>
@@ -271,7 +274,7 @@ export default function NewSupplierInvoicePage() {
               <Button type="button" variant="outline" onClick={() => navigate("/finance/supplier-invoices")}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={createMutation.isPending} className="bg-amber-600 hover:bg-amber-700">
+              <Button type="submit" disabled={createMutation.isPending || !invoiceReady} className="bg-amber-600 hover:bg-amber-700">
                 {createMutation.isPending ? "Logging..." : (
                   <>
                     <CheckCircle2 className="w-4 h-4 mr-2" />

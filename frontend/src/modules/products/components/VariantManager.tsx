@@ -191,7 +191,7 @@ export function VariantManager({ template, canEdit, startAdding = false, onCreat
   // Create form state
   const [isAdding, setIsAdding] = useState(startAdding)
   const [newValues, setNewValues] = useState<Record<string, string>>({})
-  const [standardCost, setStandardCost] = useState("0")
+  const [standardCost, setStandardCost] = useState("")
   const [sellingPrice, setSellingPrice] = useState("")
   const [materialId, setMaterialId] = useState(NO_MATERIAL)
   const defaultOutputType = template.code.startsWith("SFG-") ? "semi_finished" : "finished"
@@ -236,7 +236,7 @@ export function VariantManager({ template, canEdit, startAdding = false, onCreat
       // Fix 5: reset ALL create-form state including materialId
       setIsAdding(false)
       setNewValues({})
-      setStandardCost("0")
+      setStandardCost("")
       setSellingPrice("")
       setMaterialId(NO_MATERIAL)
       setOutputType(defaultOutputType)
@@ -288,7 +288,7 @@ export function VariantManager({ template, canEdit, startAdding = false, onCreat
   const handleCancelCreate = () => {
     setIsAdding(false)
     setNewValues({})
-    setStandardCost("0")
+    setStandardCost("")
     setSellingPrice("")
     setMaterialId(NO_MATERIAL)
     setOutputType(defaultOutputType)
@@ -374,7 +374,7 @@ export function VariantManager({ template, canEdit, startAdding = false, onCreat
             <div className="space-y-1.5">
               <Label htmlFor="new-variant-cost" className="text-xs">Standard cost (required)</Label>
               <Input
-                id="new-variant-cost"
+                id="new-variant-cost" required
                 type="number"
                 min="0"
                 step="0.01"
@@ -513,7 +513,9 @@ export function VariantManager({ template, canEdit, startAdding = false, onCreat
             <Button variant="ghost" size="sm" onClick={handleCancelCreate} disabled={addMutation.isPending}>
               Cancel
             </Button>
-            <Button size="sm" onClick={handleCreate} disabled={addMutation.isPending || (isSemiFinished && !selectedMaterial)}>
+            <Button size="sm" onClick={handleCreate} disabled={addMutation.isPending || (isSemiFinished && !selectedMaterial)
+              || !standardCost.trim() || Number(standardCost) < 0
+              || template.attributes.some(attr => !newValues[attr.key]?.trim())}>
               {addMutation.isPending && <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />}
               Create
             </Button>

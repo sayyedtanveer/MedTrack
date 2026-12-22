@@ -43,7 +43,7 @@ export default function PurchaseOrdersPage() {
   const [supplierId, setSupplierId] = useState("")
   const [expectedDelivery, setExpectedDelivery] = useState("")
   const [notes, setNotes] = useState("")
-  const [lines, setLines] = useState<LineDraft[]>([{ material_id: "", quantity: "1", unit_price: "0" }])
+  const [lines, setLines] = useState<LineDraft[]>([{ material_id: "", quantity: "", unit_price: "" }])
   const [loading, setLoading] = useState(false)
 
   const load = async () => {
@@ -77,17 +77,23 @@ export default function PurchaseOrdersPage() {
             quantity: String(line.quantity),
             unit_price: String(line.unit_price ?? 0),
           }))
-        : [{ material_id: "", quantity: "1", unit_price: "0" }],
+        : [{ material_id: "", quantity: "", unit_price: "" }],
     )
     navigate(location.pathname, { replace: true, state: null })
   }, [location.pathname, location.state, navigate])
 
-  const addLine = () => setLines((l) => [...l, { material_id: "", quantity: "1", unit_price: "0" }])
+  const addLine = () => setLines((l) => [...l, { material_id: "", quantity: "", unit_price: "" }])
   const removeLine = (i: number) => setLines((l) => l.filter((_, j) => j !== i))
   const setLine = (i: number, patch: Partial<LineDraft>) =>
     setLines((l) => l.map((row, j) => (j === i ? { ...row, ...patch } : row)))
 
+  const validLines = lines.length > 0 && lines.every(line =>
+    line.material_id && Number(line.quantity) > 0 && Number(line.unit_price) > 0)
   const submitCreate = async () => {
+    if (!validLines) {
+      toast({ title: "Enter material, quantity and unit price for each line", variant: "destructive" })
+      return
+    }
     if (!supplierId) {
       toast({ title: "Select a supplier", variant: "destructive" })
       return
@@ -116,7 +122,7 @@ export default function PurchaseOrdersPage() {
       setSupplierId("")
       setExpectedDelivery("")
       setNotes("")
-      setLines([{ material_id: "", quantity: "1", unit_price: "0" }])
+      setLines([{ material_id: "", quantity: "", unit_price: "" }])
       await load()
     } catch {
       toast({ title: "Create failed", variant: "destructive" })
@@ -220,7 +226,7 @@ export default function PurchaseOrdersPage() {
               </div>
             </div>
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button onClick={submitCreate} disabled={loading} className="w-full sm:w-auto">
+              <Button onClick={submitCreate} disabled={loading || !supplierId || !validLines} className="w-full sm:w-auto">
                 Create PO
               </Button>
             </DialogFooter>

@@ -5,7 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class SupplierCreate(BaseModel):
@@ -74,7 +74,7 @@ class SupplierShipmentNoticeCreate(BaseModel):
 
 class SupplierInvoiceSubmit(BaseModel):
     purchase_order_id: Optional[uuid.UUID] = None
-    supplier_invoice_ref: Optional[str] = None
+    supplier_invoice_ref: str = Field(min_length=1, pattern=r"\S")
     invoice_date: date
     due_date: date
     subtotal: Decimal = Field(gt=0)
@@ -82,11 +82,17 @@ class SupplierInvoiceSubmit(BaseModel):
     grand_total: Decimal = Field(gt=0)
     notes: Optional[str] = None
 
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.due_date < self.invoice_date:
+            raise ValueError("Due date cannot precede invoice date")
+        return self
+
 
 class POLineIn(BaseModel):
     material_id: uuid.UUID
-    quantity: Decimal
-    unit_price: Decimal
+    quantity: Decimal = Field(gt=0)
+    unit_price: Decimal = Field(gt=0)
     unit_id: Optional[uuid.UUID] = None
 
 
@@ -95,7 +101,7 @@ class PurchaseOrderCreate(BaseModel):
     currency_code: Optional[str] = None
     expected_delivery: Optional[date] = None
     notes: Optional[str] = None
-    lines: List[POLineIn] = Field(default_factory=list)
+    lines: List[POLineIn] = Field(min_length=1)
 
 
 class ReceiveLineItem(BaseModel):
@@ -116,17 +122,27 @@ class QualityInspectRequest(BaseModel):
     reference_type: str = "purchase_receipt"
     reference_id: uuid.UUID
     material_id: uuid.UUID
-    quantity: Decimal
+    quantity: Decimal = Field(gt=0)
     warehouse_location_id: uuid.UUID
     result: str = Field(..., pattern="^(pass|fail|rework)$")
-    remarks: Optional[str] = None
+    remarks: str = Field(min_length=1, pattern=r"\S")
     details: Optional[List[dict]] = None
+
+    @model_validator(mode="after")
+    def validate_measurements(self):
+        for row in self.details or []:
+            value = row.get("measured_value")
+            if value is None or not str(value).strip():
+                raise ValueError("Enter a measurement for each inspection parameter")
+            if self.result == "pass" and row.get("is_passed") is not True:
+                raise ValueError("All inspection checks must pass")
+        return self
 
 
 class NCRCreateRequest(BaseModel):
     inspection_id: uuid.UUID
     ncr_type: str = Field(..., pattern="^(rework|scrap|reject)$")
-    reason: Optional[str] = None
+    reason: str = Field(min_length=1, pattern=r"\S")
     action_taken: Optional[str] = None
 
 
@@ -169,8 +185,8 @@ class SubcontractReceiveRequest(BaseModel):
 
 class SupplierQuotationCreate(BaseModel):
     material_id: uuid.UUID
-    quantity: Decimal
-    unit_price: Decimal
+    quantity: Decimal = Field(gt=0)
+    unit_price: Decimal = Field(gt=0)
     currency_code: Optional[str] = None
     unit_id: Optional[uuid.UUID] = None
     valid_until: Optional[date] = None
@@ -231,7 +247,7 @@ class MaterialRequestResponse(BaseModel):
 
 class RFQLineIn(BaseModel):
     material_id: uuid.UUID
-    quantity: Decimal
+    quantity: Decimal = Field(gt=0)
     description: Optional[str] = None
 
 
@@ -240,14 +256,14 @@ class RFQCreate(BaseModel):
     material_request_id: Optional[uuid.UUID] = None
     deadline: Optional[date] = None
     notes: Optional[str] = None
-    lines: List[RFQLineIn] = Field(default_factory=list)
-    supplier_ids: List[uuid.UUID] = Field(default_factory=list)
+    lines: List[RFQLineIn] = Field(min_length=1)
+    supplier_ids: List[uuid.UUID] = Field(min_length=1)
 
 
 class RFQAwardRequest(BaseModel):
     supplier_id: uuid.UUID
     # Lines for the resulting PO
-    lines: List[POLineIn] = Field(default_factory=list)
+    lines: List[POLineIn] = Field(min_length=1)
     expected_delivery: Optional[date] = None
     notes: Optional[str] = None
 

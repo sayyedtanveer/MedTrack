@@ -82,32 +82,28 @@ export function IssueMaterialDrawer({
     }
   }, [line?.material_id, open])
 
-  // Reset form when dialog opens with new line
   useEffect(() => {
-    if (open && line) {
-      setQuantity(String(remaining > 0 ? remaining : 1))
-      setShowConfirm(false)
-      setBatchId("")
-      // Auto-select the material's actual storage location
-      if (material?.location_id && warehouses.length > 0) {
-        // Find warehouse with matching location_id
-        const matchingLocation = warehouses.find((w) => w.id === material.location_id)
-        if (matchingLocation) {
-          setWarehouseId(material.location_id)
-        }
-      } else if (warehouses.length > 0 && !warehouseId) {
-        // Fallback: select first location if no matching location found
-        setWarehouseId(warehouses[0].id)
-      }
+    setQuantity("")
+    setShowConfirm(false)
+    setBatchId("")
+    setWarehouseId("")
+  }, [open, line?.material_id, orderNumber])
+
+  useEffect(() => {
+    if (open && material?.location_id && warehouses.some(w => w.id === material.location_id)) {
+      setWarehouseId(material.location_id)
     }
-  }, [open, line, material, remaining, warehouses, warehouseId])
+  }, [open, material, warehouses])
+
+  const isValid = warehouses.some(w => w.id === warehouseId)
+    && Number.isFinite(Number(quantity)) && Number(quantity) > 0
 
   const handleConfirmClick = () => {
-    setShowConfirm(true)
+    if (isValid && !busy) setShowConfirm(true)
   }
 
   const handleFinalIssue = async () => {
-    if (!line) return
+    if (!line || !isValid || busy) return
 
     await onIssue({
       material_id: line.material_id,
@@ -132,7 +128,7 @@ export function IssueMaterialDrawer({
   if (!line) return null
 
   const selectedWarehouse = warehouses.find((w) => w.id === warehouseId)
-  const isValid = quantity && warehouseId && Number(quantity) > 0
+
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -391,7 +387,7 @@ export function IssueMaterialDrawer({
               >
                 Back
               </Button>
-              <Button type="button" onClick={handleFinalIssue} disabled={busy}>
+              <Button type="button" onClick={handleFinalIssue} disabled={busy || !isValid}>
                 {busy ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

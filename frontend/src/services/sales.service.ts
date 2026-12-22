@@ -376,10 +376,9 @@ export const ordersApi = {
   /**
    * Record shipment (move to SHIPPED)
    */
-  ship: async (orderId: string, shipmentData?: any): Promise<SalesOrder> => {
+  ship: async (orderId: string, shipmentData: { line_shipments: Record<string, number>; shipped_by: string; carrier: string; tracking_number: string; notes: string }): Promise<SalesOrder> => {
     return normalizeOrder(await unwrap(apiClient.post(`${BASE_URL}/orders/${orderId}/ship`, {
-      line_shipments: shipmentData?.line_shipments ?? {},
-      shipped_by: shipmentData?.shipped_by ?? 'admin',
+      ...shipmentData,
     })));
   },
 

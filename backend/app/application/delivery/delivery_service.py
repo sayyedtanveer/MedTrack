@@ -40,10 +40,10 @@ class DeliveryService:
         tenant_id: uuid.UUID,
         sales_order_id: uuid.UUID,
         created_by: uuid.UUID,
-        lines: Optional[Iterable[dict]] = None,
-        carrier: Optional[str] = None,
-        tracking_number: Optional[str] = None,
-        notes: Optional[str] = None,
+        lines: Iterable[dict],
+        carrier: str,
+        tracking_number: str,
+        notes: str,
     ) -> DeliveryOrderModel:
         order = await self._sales_order_or_error(tenant_id, sales_order_id)
         requested = {uuid.UUID(str(item["sales_order_line_id"])): Decimal(str(item["quantity"])) for item in lines or []}
@@ -92,6 +92,9 @@ class DeliveryService:
         sales_order_id: uuid.UUID,
         created_by: uuid.UUID,
         line_shipments: dict,
+        carrier: str,
+        tracking_number: str,
+        notes: str,
     ) -> DeliveryOrderModel:
         order = await self._sales_order_or_error(tenant_id, sales_order_id)
         requested = {uuid.UUID(str(line_id)): Decimal(str(qty)) for line_id, qty in line_shipments.items()}
@@ -103,7 +106,9 @@ class DeliveryService:
             sales_order_id=order.id,
             status="SHIPPED",
             shipped_at=datetime.now(timezone.utc),
-            notes="Created from sales shipment",
+            carrier=carrier,
+            tracking_number=tracking_number,
+            notes=notes,
             created_by=created_by,
         )
         self.session.add(delivery)
@@ -128,8 +133,9 @@ class DeliveryService:
         tenant_id: uuid.UUID,
         delivery_id: uuid.UUID,
         shipped_by: uuid.UUID,
-        carrier: Optional[str] = None,
-        tracking_number: Optional[str] = None,
+        carrier: str,
+        tracking_number: str,
+        notes: str,
     ) -> DeliveryOrderModel:
         delivery = await self.get(tenant_id, delivery_id)
         if delivery.status not in {"DRAFT", "PACKING"}:
@@ -165,8 +171,9 @@ class DeliveryService:
             order.status = "SHIPPED"
         order.updated_at = datetime.now(timezone.utc)
         delivery.status = "SHIPPED"
-        delivery.carrier = carrier or delivery.carrier
-        delivery.tracking_number = tracking_number or delivery.tracking_number
+        delivery.carrier = carrier
+        delivery.tracking_number = tracking_number
+        delivery.notes = notes
         delivery.shipped_at = datetime.now(timezone.utc)
         delivery.updated_at = datetime.now(timezone.utc)
         await self.session.flush()
@@ -423,6 +430,8 @@ class DeliveryService:
         *,
         allow_already_shipped: bool = False,
     ) -> list[tuple[SalesOrderLineModel, Decimal]]:
+        if not requested:
+            raise ValueError("Enter at least one delivery quantity")
         result: list[tuple[SalesOrderLineModel, Decimal]] = []
         for sales_line in order.lines:
             # Skip SHORT_CLOSED or CANCELLED lines
@@ -439,12 +448,9 @@ class DeliveryService:
             else:
                 available = allocated - dispatched
 
-            if requested:
-                if sales_line.id not in requested:
-                    continue
-                quantity = requested[sales_line.id]
-            else:
-                quantity = available
+            if sales_line.id not in requested:
+                continue
+            quantity = requested[sales_line.id]
             if quantity <= 0:
                 continue
             if not allow_already_shipped and quantity > available:

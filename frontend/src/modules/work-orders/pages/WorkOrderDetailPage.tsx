@@ -303,11 +303,11 @@ export default function WorkOrderDetailPage() {
 
   // Handle Cancellation — Requirement 18.5, 18.6, 18.7
   const handleCancel = async () => {
-    if (!id) return;
+    if (!id || !cancelReason.trim()) return;
     setActionPending(true);
     setError(null);
     try {
-      await workOrderService.cancel(id, cancelReason || undefined);
+      await workOrderService.cancel(id, cancelReason.trim());
       toast({ title: 'Work Order Cancelled', description: 'Reservations released and work order cancelled.' });
       setCancelDialogOpen(false);
       setCancelReason('');
@@ -1003,7 +1003,7 @@ export default function WorkOrderDetailPage() {
                 <button
                   id="btn-record-production"
                   onClick={handleRecordProduction}
-                  disabled={productionPending}
+                  disabled={productionPending || !(Number(productionDraft.produced_quantity) > 0)}
                   className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition-all hover:-translate-y-0.5 hover:from-blue-700 hover:to-blue-800 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {productionPending ? 'Saving…' : 'Record Production'}
@@ -1294,14 +1294,14 @@ export default function WorkOrderDetailPage() {
               </p>
             </div>
             <div className="px-6 py-4">
-              <label className="text-sm font-medium text-gray-700 block mb-2">Cancellation Reason (optional)</label>
+              <label className="text-sm font-medium text-gray-700 block mb-2">Cancellation Reason *</label>
               <textarea
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 rows={3}
                 maxLength={500}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none placeholder:text-slate-400"
-                placeholder="Enter reason for cancellation (optional)..."
+                placeholder="Enter reason for cancellation..."
               />
             </div>
             <div className="px-6 py-4 border-t border-slate-200 flex gap-2 justify-end">
@@ -1316,7 +1316,7 @@ export default function WorkOrderDetailPage() {
               </button>
               <button
                 onClick={handleCancel}
-                disabled={actionPending}
+                disabled={actionPending || !cancelReason.trim()}
                 className="rounded-lg px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {actionPending ? 'Cancelling…' : 'Cancel Work Order'}

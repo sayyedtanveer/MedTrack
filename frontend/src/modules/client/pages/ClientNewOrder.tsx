@@ -25,7 +25,7 @@ const emptyLine = (): DraftLine => ({
   product_id: "",
   product_type: "",
   uom_id: "",
-  quantity: 1,
+  quantity: 0,
   tax_rate: 0,
 })
 
@@ -166,7 +166,7 @@ export default function ClientNewOrder() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium uppercase tracking-[0.16em] text-slate-500">Qty</label>
-                  <Input type="number" min="1" value={line.quantity} onChange={(event) => updateLine(index, { quantity: Number(event.target.value) })} />
+                  <Input type="number" min="1" value={line.quantity || ""} onChange={(event) => updateLine(index, { quantity: Number(event.target.value) })} />
                 </div>
                 <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-1">
                   <div className="flex-1">

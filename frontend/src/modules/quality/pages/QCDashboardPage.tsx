@@ -1,6 +1,6 @@
 // QC Dashboard Page
 import { useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table"
@@ -25,10 +25,10 @@ import { AssistantEngine } from "@/lib/assistant/AssistantEngine"
 import { MedTrackAssistant } from "@/components/shared/assistant/MedTrackAssistant"
 import { AssistantButton } from "@/components/shared/assistant/AssistantButton"
 
-async function approveQC(workOrderId: string, remarks?: string) {
+async function approveQC(workOrderId: string, remarks: string) {
   const { data } = await apiClient.post("/quality-control/approve", {
     work_order_id: workOrderId,
-    remarks: remarks || null,
+    remarks: remarks.trim(),
   })
   return data
 }
@@ -73,6 +73,8 @@ type WOQueueItem = {
 type DialogMode = "approve" | "reject" | "rework" | "scrap" | null
 
 export default function QCDashboardPage() {
+  const [params, setParams] = useSearchParams()
+  const selectedId = params.get("wo")
   const qc = useQueryClient()
   const [approvedWO, setApprovedWO] = useState<WOQueueItem | null>(null)
   const [activeWO, setActiveWO] = useState<WOQueueItem | null>(null)
@@ -117,7 +119,7 @@ export default function QCDashboardPage() {
   }
 
   const approveMutation = useMutation({
-    mutationFn: (wo: WOQueueItem) => approveQC(wo.work_order_id, remarks || undefined),
+    mutationFn: (wo: WOQueueItem) => approveQC(wo.work_order_id, remarks.trim()),
     onSuccess: (_inspection, wo) => {
       setApprovedWO(wo)
       toast.success(`WO ${wo.wo_number} approved`)
@@ -183,7 +185,7 @@ export default function QCDashboardPage() {
   }
 
   const handleConfirm = () => {
-    if (!activeWO) return
+    if (!activeWO || !canConfirm || isMutating) return
     if (dialogMode === "approve") approveMutation.mutate(activeWO)
     else if (dialogMode === "reject") rejectMutation.mutate()
     else if (dialogMode === "rework") reworkMutation.mutate()
@@ -196,8 +198,10 @@ export default function QCDashboardPage() {
     reworkMutation.isPending ||
     scrapMutation.isPending
 
-  const requiresReason = dialogMode === "reject" || dialogMode === "rework" || dialogMode === "scrap"
-  const canConfirm = !requiresReason || remarks.trim().length > 0
+  const canConfirm = remarks.trim().length > 0
+  const pending = inspectionQueue?.find(item => item.work_order_id === selectedId)
+  const rejected = rejectedQueue?.find(item => item.work_order_id === selectedId)
+  const selected = pending ?? rejected ?? reworkQueue?.find(item => item.work_order_id === selectedId)
 
   // ── Dialog config ─────────────────────────────────────────────────────────────
 
@@ -205,8 +209,8 @@ export default function QCDashboardPage() {
     approve: {
       title: "Approve QC Inspection",
       description: "This will approve the batch, increase FG inventory, and update the linked sales order allocation.",
-      label: "Remarks (optional)",
-      placeholder: "Any notes about the inspection...",
+      label: "Inspection findings *",
+      placeholder: "Describe what you checked and why the batch passed",
       confirmLabel: "Approve",
       confirmClass: "bg-green-600 hover:bg-green-700",
     },
@@ -293,7 +297,32 @@ export default function QCDashboardPage() {
         </Card>
       )}
 
-      {topGuidance && (
+      {selectedId && (
+        <Card>
+          <CardContent className="pt-5 space-y-3">
+            {selected ? (
+              <>
+                <h2 className="font-semibold">Inspection · {selected.wo_number}</h2>
+                <p>Produced {selected.produced_quantity} · Scrap {selected.scrap_quantity ?? 0} · Due {selected.due_date ?? "—"}</p>
+                {pending ? (
+                  <div className="flex gap-2">
+                    <Button onClick={() => openDialog(pending, "approve")}>Record pass</Button>
+                    <Button variant="destructive" onClick={() => openDialog(pending, "reject")}>Record failure</Button>
+                  </div>
+                ) : rejected ? (
+                  <div className="flex gap-2">
+                    <Button onClick={() => openDialog(rejected, "rework")}>Send to rework</Button>
+                    <Button variant="destructive" onClick={() => openDialog(rejected, "scrap")}>Scrap</Button>
+                  </div>
+                ) : <Link to={`/work-orders/${selected.work_order_id}`}>View work order in rework</Link>}
+              </>
+            ) : <p>This work order is no longer in the active QC queues.</p>}
+            <Button variant="outline" onClick={() => setParams({})}>All inspections</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!selectedId && topGuidance && (
         <div className="mb-2">
           <MedTrackAssistant guidance={topGuidance} />
         </div>
@@ -526,14 +555,15 @@ export default function QCDashboardPage() {
             <div className="space-y-2">
               <Label>{activeConfig.label}</Label>
               <Textarea
+                required
                 placeholder={activeConfig.placeholder}
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 rows={3}
                 disabled={isMutating}
               />
-              {requiresReason && remarks.trim().length === 0 && (
-                <p className="text-xs text-red-500">A reason is required.</p>
+              {!canConfirm && (
+                <p className="text-xs text-red-500">{dialogMode === "approve" ? "Enter inspection findings to approve." : "A reason is required."}</p>
               )}
             </div>
 

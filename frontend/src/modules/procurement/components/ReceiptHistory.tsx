@@ -38,7 +38,7 @@ export function ReceiptHistory({ poId, names }: { poId: string; names: Record<st
         <article key={grn.id} className="rounded-xl border bg-white p-4 text-sm space-y-3">
           <div className="flex flex-wrap justify-between gap-2">
             <strong>{grn.grn_number}</strong>
-            <span>{grn.actual_receipt_date?.slice(0, 10)} · {grn.status.replaceAll("_", " ")}</span>
+            <span>{grn.actual_receipt_date?.slice(0, 10)} · {grn.status.replace(/_/g, " ")}</span>
           </div>
           {grn.lines.map(l => (
             <div key={l.id} className="border-t pt-2">

@@ -1572,6 +1572,9 @@ async def ship_order(
                     sales_order_id=order_id,
                     created_by=user_id,
                     line_shipments=body.line_shipments,
+                    carrier=body.carrier,
+                    tracking_number=body.tracking_number,
+                    notes=body.notes,
                 )
                 await session.commit()
             except Exception:

@@ -173,10 +173,10 @@ const workOrderService = {
       { assigned_to: assignedTo ?? null }
     ),
 
-  completeJobCard: (woId: string, jcId: string, remarks?: string) =>
+  completeJobCard: (woId: string, jcId: string, remarks: string) =>
     apiClient.patch<{ status: string }>(
       `${BASE}/${woId}/job-cards/${jcId}/complete`,
-      { remarks: remarks ?? null }
+      { remarks: remarks.trim() }
     ),
 
   generatePickList: (woId: string) =>

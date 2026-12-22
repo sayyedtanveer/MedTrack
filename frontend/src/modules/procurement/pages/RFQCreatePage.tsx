@@ -41,7 +41,7 @@ export default function RFQCreatePage() {
   const [deadline, setDeadline] = useState("")
   const [notes, setNotes] = useState("")
   const [lines, setLines] = useState<RFQLine[]>([
-    { material_id: "", quantity: 1, description: "" },
+    { material_id: "", quantity: 0, description: "" },
   ])
   const [selectedSuppliers, setSelectedSuppliers] = useState<string[]>([])
   const [materials, setMaterials] = useState<Material[]>([])
@@ -54,7 +54,7 @@ export default function RFQCreatePage() {
   }, [])
 
   const addLine = () =>
-    setLines((prev) => [...prev, { material_id: "", quantity: 1, description: "" }])
+    setLines((prev) => [...prev, { material_id: "", quantity: 0, description: "" }])
 
   const removeLine = (idx: number) =>
     setLines((prev) => prev.filter((_, i) => i !== idx))
@@ -67,9 +67,10 @@ export default function RFQCreatePage() {
       prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]
     )
 
+  const validLines = lines.length > 0 && lines.every(line => line.material_id && Number(line.quantity) > 0)
   const handleSubmit = async () => {
-    if (!lines.some((l) => l.material_id)) {
-      toast({ title: "Add at least one material line", variant: "destructive" })
+    if (!validLines) {
+      toast({ title: "Choose a material and enter a positive quantity on every line", variant: "destructive" })
       return
     }
     if (selectedSuppliers.length === 0) {
@@ -183,7 +184,7 @@ export default function RFQCreatePage() {
                   type="number"
                   min={0.01}
                   step={0.01}
-                  value={line.quantity}
+                  value={line.quantity || ""}
                   onChange={(e) => updateLine(idx, "quantity", Number(e.target.value))}
                 />
               </div>
@@ -262,7 +263,7 @@ export default function RFQCreatePage() {
         <Button variant="outline" onClick={() => navigate("/procurement/rfq")}>
           Cancel
         </Button>
-        <Button id="rfq-submit-btn" onClick={handleSubmit} disabled={submitting}>
+        <Button id="rfq-submit-btn" onClick={handleSubmit} disabled={submitting || !validLines || !selectedSuppliers.length}>
           {submitting ? "Creating…" : "Create RFQ"}
         </Button>
       </div>

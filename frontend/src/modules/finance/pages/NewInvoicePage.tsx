@@ -137,7 +137,7 @@ export default function NewInvoicePage() {
               <Button type="button" variant="outline" onClick={() => navigate("/finance/invoices")}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={createMutation.isPending} className="bg-indigo-600 hover:bg-indigo-700">
+              <Button type="submit" disabled={createMutation.isPending || !formData.sales_order_id} className="bg-indigo-600 hover:bg-indigo-700">
                 {createMutation.isPending ? "Generating..." : (
                   <>
                     <CheckCircle2 className="w-4 h-4 mr-2" />

@@ -72,7 +72,7 @@ async def test_atomic_provisioning_success():
         tenant_id=tenant_id,
         code="TSHIRT",
         name="T-Shirt",
-        attributes=[{"key": "Size", "values": ["S", "M", "L"]}],
+        attributes=[{"key": "Size", "label": "Size", "values": ["S", "M", "L"]}],
         category_id=cat_id,
         base_unit_id=base_unit,
         status=ProductStatus.ACTIVE,
@@ -129,7 +129,7 @@ async def test_atomic_provisioning_material_failure():
         tenant_id=tenant_id,
         code="TSHIRT",
         name="T-Shirt",
-        attributes=[{"key": "Size", "values": ["S"]}],
+        attributes=[{"key": "Size", "label": "Size", "values": ["S"]}],
     )
 
     t_repo = FakeTemplateRepo(template)
@@ -167,7 +167,7 @@ async def test_existing_material_not_overwritten():
         tenant_id=tenant_id,
         code="TSHIRT",
         name="T-Shirt",
-        attributes=[{"key": "Size", "values": ["L"]}],
+        attributes=[{"key": "Size", "label": "Size", "values": ["L"]}],
     )
 
     t_repo = FakeTemplateRepo(template)

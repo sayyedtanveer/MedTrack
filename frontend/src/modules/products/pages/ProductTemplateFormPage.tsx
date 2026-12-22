@@ -224,7 +224,7 @@ export default function ProductTemplateFormPage() {
         <h1 className="text-xl font-semibold flex-1">{isNew ? "New Product Template" : "Edit Template"}</h1>
         <BusinessAssistantPanel config={panelConfig} triggerLabel="Help" />
         {canEdit && (
-          <Button onClick={save} disabled={mutation.isPending}>
+          <Button onClick={save} disabled={mutation.isPending || !name.trim() || !categoryId}>
             <Save className="w-4 h-4 mr-2" />
             {mutation.isPending ? "Saving..." : "Save"}
           </Button>

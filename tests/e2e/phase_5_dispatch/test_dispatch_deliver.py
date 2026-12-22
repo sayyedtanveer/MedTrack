@@ -39,6 +39,9 @@ from backend.app.domain.sales.value_objects.order_status import OrderStatus
 # Helper: Create a complete sales order with ready inventory
 # ─────────────────────────────────────────────────────────────────────────────
 
+SHIPPING = {"carrier": "UPS", "tracking_number": "9999999999", "notes": "Receiving desk"}
+
+
 async def _create_test_so_with_inventory(session: AsyncSession, test_tenant: TenantModel, admin_user_id: uuid.UUID):
     from tests.e2e.fixtures.operational_data import sales_order_with_stock
     result = await sales_order_with_stock(session, test_tenant, admin_user_id, delivered=False)
@@ -66,6 +69,7 @@ async def test_delivery_creation_from_sales_order(
     response = await async_client.post(
         "/api/v1/deliveries",
         json={
+            **SHIPPING,
             "sales_order_id": str(so_id),
             "lines": [
                 {"sales_order_line_id": str(line["sales_order_line_id"]), "quantity": str(line["quantity"])}
@@ -106,6 +110,7 @@ async def test_delivery_ship_transitions_status(
     create_resp = await async_client.post(
         "/api/v1/deliveries",
         json={
+            **SHIPPING,
             "sales_order_id": str(so_id),
             "lines": [
                 {"sales_order_line_id": str(line["sales_order_line_id"]), "quantity": str(line["quantity"])}
@@ -120,10 +125,7 @@ async def test_delivery_ship_transitions_status(
     # Ship delivery
     ship_resp = await async_client.post(
         f"/api/v1/deliveries/{delivery_id}/ship",
-        json={
-            "carrier": "UPS",
-            "tracking_number": "9999999999",
-        },
+        json=SHIPPING,
         headers=admin_user["headers"],
     )
     assert ship_resp.status_code == 200
@@ -151,6 +153,7 @@ async def test_delivery_deliver_completes_lifecycle(
     create_resp = await async_client.post(
         "/api/v1/deliveries",
         json={
+            **SHIPPING,
             "sales_order_id": str(so_id),
             "lines": [
                 {"sales_order_line_id": str(line["sales_order_line_id"]), "quantity": str(line["quantity"])}
@@ -163,7 +166,7 @@ async def test_delivery_deliver_completes_lifecycle(
 
     ship_resp = await async_client.post(
         f"/api/v1/deliveries/{delivery_id}/ship",
-        json={},
+        json=SHIPPING,
         headers=admin_user["headers"],
     )
     assert ship_resp.status_code == 200
@@ -204,6 +207,7 @@ async def test_partial_delivery_handling(
     response = await async_client.post(
         "/api/v1/deliveries",
         json={
+            **SHIPPING,
             "sales_order_id": str(so_id),
             "lines": [
                 {
@@ -239,6 +243,7 @@ async def test_delivery_cancellation(
     create_resp = await async_client.post(
         "/api/v1/deliveries",
         json={
+            **SHIPPING,
             "sales_order_id": str(so_id),
             "lines": [
                 {"sales_order_line_id": str(line["sales_order_line_id"]), "quantity": str(line["quantity"])}
@@ -279,6 +284,7 @@ async def test_delivery_auto_invoice_on_complete(
     create_resp = await async_client.post(
         "/api/v1/deliveries",
         json={
+            **SHIPPING,
             "sales_order_id": str(so_id),
             "lines": [
                 {"sales_order_line_id": str(line["sales_order_line_id"]), "quantity": str(line["quantity"])}
@@ -292,7 +298,7 @@ async def test_delivery_auto_invoice_on_complete(
     # Ship
     await async_client.post(
         f"/api/v1/deliveries/{delivery_id}/ship",
-        json={},
+        json=SHIPPING,
         headers=admin_user["headers"],
     )
 
@@ -360,6 +366,7 @@ async def test_delivery_permission_required(
     response = await async_client.post(
         "/api/v1/deliveries",
         json={
+            **SHIPPING,
             "sales_order_id": str(so_id),
             "lines": [
                 {"sales_order_line_id": str(line["sales_order_line_id"]), "quantity": str(line["quantity"])}
@@ -389,6 +396,7 @@ async def test_list_deliveries_by_sales_order(
     await async_client.post(
         "/api/v1/deliveries",
         json={
+            **SHIPPING,
             "sales_order_id": str(so_id),
             "lines": [
                 {"sales_order_line_id": str(line["sales_order_line_id"]), "quantity": str(line["quantity"])}

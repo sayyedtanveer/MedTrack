@@ -324,7 +324,6 @@ def _validate_row(
         val = data.get(field, "")
         if val:
             try:
-                from backend.app.application.inventory.services.onboarding_pricing import parse_import_decimal
                 num_val = parse_import_decimal(val)
             except ValueError as exc:
                 issues.append({"field": field, "severity": "error", "message": f"{friendly(field)}: {exc}"})

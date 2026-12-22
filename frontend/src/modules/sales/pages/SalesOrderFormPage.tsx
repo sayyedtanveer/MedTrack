@@ -36,7 +36,7 @@ export default function SalesOrderFormPage() {
 
   const [order, setOrder] = useState<Partial<SalesOrder>>({
     client_id: '',
-    order_date: new Date().toISOString().split('T')[0],
+    order_date: new Date().toLocaleDateString('sv-SE'),
     delivery_date: '',
     priority: 'NORMAL', // Default priority
     notes: '',
@@ -113,7 +113,11 @@ export default function SalesOrderFormPage() {
       return;
     }
     if (!order.order_date || !order.delivery_date) {
-      setError('Please enter both order date and delivery date');
+      setError('Please select a delivery date');
+      return;
+    }
+    if (!isEditing && order.delivery_date.slice(0, 10) < order.order_date.slice(0, 10)) {
+      setError('Delivery date cannot be before the order date');
       return;
     }
     if (resources.documents.length > 0 && !resources.confirmed) {
@@ -134,7 +138,6 @@ export default function SalesOrderFormPage() {
       } else {
         const created = await ordersApi.create({
           client_id: order.client_id,
-          order_date: order.order_date || '',
           delivery_date: order.delivery_date || '',
           priority: order.priority || 'NORMAL',
           notes: order.notes || '',
@@ -215,18 +218,21 @@ export default function SalesOrderFormPage() {
           {/* Dates */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Order Date *</label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Order Date</label>
               <Input
-                type="date"
-                value={order.order_date?.split('T')[0] || ''}
-                onChange={(e) => setOrder({...order, order_date: e.target.value})}
-                disabled={isEditing}
+                aria-label="Order Date"
+                value={order.order_date?.slice(0, 10) || ''}
+                readOnly
+                className="bg-gray-100"
               />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Delivery Date *</label>
               <Input
                 type="date"
+                aria-label="Delivery Date"
+                required
+                min={order.order_date?.slice(0, 10)}
                 value={order.delivery_date?.split('T')[0] || ''}
                 onChange={(e) => setOrder({...order, delivery_date: e.target.value})}
               />
@@ -294,7 +300,9 @@ export default function SalesOrderFormPage() {
         <Button variant="outline" onClick={() => navigate('/sales/orders')}>
           Cancel
         </Button>
-        <Button onClick={handleSave} disabled={saving} className="bg-blue-600 hover:bg-blue-700">
+        <Button onClick={handleSave} disabled={saving || !order.client_id || !order.delivery_date ||
+          (!isEditing && order.delivery_date < (order.order_date ?? '')) ||
+          (resources.documents.length > 0 && !resources.confirmed)} className="bg-blue-600 hover:bg-blue-700">
           <Save className="mr-2 h-4 w-4" />
           {saving ? 'Saving...' : 'Save Order'}
         </Button>

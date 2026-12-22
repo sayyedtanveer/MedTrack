@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 
 class DeliveryLineCreate(BaseModel):
@@ -13,21 +13,31 @@ class DeliveryLineCreate(BaseModel):
     quantity: Decimal = Field(gt=0)
 
 
-class DeliveryCreate(BaseModel):
+class ShippingDetails(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    carrier: str = Field(min_length=1, max_length=120)
+    tracking_number: str = Field(min_length=1, max_length=120)
+    notes: str = Field(min_length=1)
+
+
+class DeliveryCreate(ShippingDetails):
     sales_order_id: UUID
-    lines: List[DeliveryLineCreate] = Field(default_factory=list)
-    carrier: Optional[str] = None
-    tracking_number: Optional[str] = None
-    notes: Optional[str] = None
+    lines: List[DeliveryLineCreate] = Field(min_length=1)
+
+    @field_validator("lines")
+    @classmethod
+    def distinct_lines(cls, lines):
+        if len({line.sales_order_line_id for line in lines}) != len(lines):
+            raise ValueError("Enter each sales order line once")
+        return lines
 
 
-class DeliveryShipRequest(BaseModel):
-    carrier: Optional[str] = None
-    tracking_number: Optional[str] = None
+class DeliveryShipRequest(ShippingDetails):
+    pass
 
 
 class DeliveryCancelRequest(BaseModel):
-    reason: Optional[str] = Field(None, max_length=500)
+    reason: str = Field(min_length=1, max_length=500, pattern=r"\S")
 
 
 class DeliveryLineResponse(BaseModel):

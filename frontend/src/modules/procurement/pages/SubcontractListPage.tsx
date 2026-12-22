@@ -60,7 +60,7 @@ export default function SubcontractListPage() {
   const [bomId, setBomId] = useState("")
   const [bomLoading, setBomLoading] = useState(false)
   const [bomLinkType, setBomLinkType] = useState<"explicit" | "code_match" | null>(null)
-  const [qty, setQty] = useState("1")
+  const [qty, setQty] = useState("")
   const [dueDate, setDueDate] = useState("")
   const [notes, setNotes] = useState("")
 
@@ -108,6 +108,7 @@ export default function SubcontractListPage() {
 
   // Load BOM component preview, enriching with material names
   const loadBomPreview = async (selectedBomId: string, orderQty: number) => {
+    if (!(orderQty > 0)) { setPreviewLines([]); return }
     setPreviewLoading(true)
     setPreviewLines([])
     try {
@@ -149,17 +150,17 @@ export default function SubcontractListPage() {
 
   const handleQtyChange = async (val: string) => {
     setQty(val)
-    if (bomId && val) await loadBomPreview(bomId, Number(val))
+    if (bomId) await loadBomPreview(bomId, Number(val))
   }
 
   const resetForm = () => {
     setSupplierId(""); setOutputMaterialId(""); setOutputMaterial(null)
     setBomId(""); setBomOptions([]); setBomLinkType(null)
-    setQty("1"); setDueDate(""); setNotes(""); setPreviewLines([])
+    setQty(""); setDueDate(""); setNotes(""); setPreviewLines([])
   }
 
   const create = async () => {
-    if (!supplierId || !outputMaterialId) {
+    if (!supplierId || !outputMaterialId || !(Number(qty) > 0)) {
       toast({ title: "Supplier and output material are required", variant: "destructive" })
       return
     }
@@ -365,7 +366,7 @@ export default function SubcontractListPage() {
 
             <DialogFooter className="gap-2 sm:gap-0">
               <Button variant="outline" onClick={() => { resetForm(); setOpen(false) }} className="w-full sm:w-auto">Cancel</Button>
-              <Button onClick={create} disabled={creating} className="w-full sm:w-auto">
+              <Button onClick={create} disabled={creating || !supplierId || !outputMaterialId || !(Number(qty) > 0)} className="w-full sm:w-auto">
                 {creating ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Creating…</> : "Create"}
               </Button>
             </DialogFooter>

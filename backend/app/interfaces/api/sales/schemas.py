@@ -5,7 +5,9 @@ from decimal import Decimal
 from typing import Optional, List
 from uuid import UUID
 
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator, validator
+
+from backend.app.interfaces.api.v1.schemas.delivery_schemas import ShippingDetails
 
 
 # ==================== CLIENT SCHEMAS ====================
@@ -295,7 +297,14 @@ class SalesResourceDiePage(BaseModel):
 class SalesOrderCreateRequest(BaseModel):
     """Request to create a sales order."""
     client_id: UUID
-    order_date: date
+    order_date: date = Field(default_factory=date.today, frozen=True)
+
+    @field_validator("order_date", mode="before")
+    @classmethod
+    def use_server_date(cls, value):
+        # Legacy clients still send this field. Never trust their date.
+        return date.today()
+
     delivery_date: date
     priority: str = Field("NORMAL", pattern="^(LOW|NORMAL|HIGH|URGENT)$", description="Order priority (inherited by auto-created work orders)")
     notes: Optional[str] = None
@@ -307,7 +316,7 @@ class SalesOrderCreateRequest(BaseModel):
     def delivery_after_order(cls, v, values):
         """Validate delivery date is after order date."""
         if "order_date" in values and v < values["order_date"]:
-            raise ValueError("Delivery date must be after order date")
+            raise ValueError("Delivery date cannot be before the order date")
         return v
 
 
@@ -398,15 +407,23 @@ class ApprovalActionRequest(BaseModel):
     notes: Optional[str] = Field(None, max_length=1000)
 
 
-class ShipOrderRequest(BaseModel):
+class ShipOrderRequest(ShippingDetails):
     """Request to ship order."""
-    line_shipments: dict[str, Decimal] = Field(..., description="Map of line_id to shipped quantity")
+    line_shipments: dict[str, Decimal] = Field(min_length=1, description="Map of line_id to shipped quantity")
     shipped_by: str = Field(..., min_length=1, max_length=100)
+
+
+    @field_validator("line_shipments")
+    @classmethod
+    def positive_quantities(cls, quantities):
+        if any(quantity <= 0 for quantity in quantities.values()):
+            raise ValueError("Shipment quantities must be positive")
+        return {str(UUID(key)): quantity for key, quantity in quantities.items()}
 
 
 class CancelOrderRequest(BaseModel):
     """Request to cancel order."""
-    reason: Optional[str] = None
+    reason: str = Field(min_length=1, pattern=r"\S")
     cancelled_by: Optional[str] = None
 
 

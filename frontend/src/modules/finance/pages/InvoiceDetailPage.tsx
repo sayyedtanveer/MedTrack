@@ -35,7 +35,7 @@ export default function InvoiceDetailPage() {
   const queryClient = useQueryClient()
   const [paymentAmount, setPaymentAmount] = useState("")
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10))
-  const [paymentMethod, setPaymentMethod] = useState("BANK_TRANSFER")
+  const [paymentMethod, setPaymentMethod] = useState("")
   const [referenceNumber, setReferenceNumber] = useState("")
   const [paymentNotes, setPaymentNotes] = useState("")
   const [documentLoading, setDocumentLoading] = useState(false)
@@ -47,10 +47,11 @@ export default function InvoiceDetailPage() {
   })
 
   useEffect(() => {
-    if (invoice) {
-      setPaymentAmount(invoice.balance_due > 0 ? invoice.balance_due.toFixed(2) : "")
-    }
-  }, [invoice])
+    setPaymentAmount("")
+    setPaymentMethod("")
+    setReferenceNumber("")
+    setPaymentNotes("")
+  }, [invoiceId])
 
   const refreshFinance = () => {
     queryClient.invalidateQueries({ queryKey: ["finance-invoice", invoiceId] })
@@ -99,6 +100,8 @@ export default function InvoiceDetailPage() {
         notes: paymentNotes || undefined,
       }),
     onSuccess: () => {
+      setPaymentAmount("")
+      setPaymentMethod("")
       toast({ title: "Payment recorded" })
       setReferenceNumber("")
       setPaymentNotes("")
@@ -349,6 +352,7 @@ export default function InvoiceDetailPage() {
                 value={paymentMethod}
                 onChange={(event) => setPaymentMethod(event.target.value)}
               >
+                <option value="">Select payment method</option>
                 {["BANK_TRANSFER", "CASH", "CHEQUE", "ONLINE", "UPI", "OTHER"].map((method) => (
                   <option key={method} value={method}>
                     {method.replace(/_/g, " ")}
@@ -370,7 +374,7 @@ export default function InvoiceDetailPage() {
               <Button
                 className="w-full sm:w-auto"
                 onClick={() => paymentMutation.mutate()}
-                disabled={paymentMutation.isPending || !paymentAmount || Number(paymentAmount) <= 0}
+                disabled={paymentMutation.isPending || !paymentMethod || !paymentDate || !(Number(paymentAmount) > 0) || Number(paymentAmount) > invoice.balance_due}
               >
                 <Receipt className="mr-2 h-4 w-4" />
                 {paymentMutation.isPending ? "Recording..." : "Record Payment"}

@@ -3,7 +3,8 @@ from __future__ import annotations
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
+from backend.app.interfaces.api.form_validation import validate_form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -146,7 +147,7 @@ def create_application() -> FastAPI:
     app.include_router(websocket_router, prefix="/api/v1")
     
     # REST API routes
-    app.include_router(api_v1_router, prefix="/api/v1")
+    app.include_router(api_v1_router, prefix="/api/v1", dependencies=[Depends(validate_form)])
 
     # ── Exception handlers ─────────────────────────────
     from backend.app.domain.shared.exceptions.domain_exception import DomainException

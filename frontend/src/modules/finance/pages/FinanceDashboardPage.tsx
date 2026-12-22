@@ -84,9 +84,9 @@ function PaymentModal({
   onClose: () => void
   onSuccess: () => void
 }) {
-  const [amount, setAmount] = useState(invoice.balance_due.toFixed(2))
+  const [amount, setAmount] = useState("")
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10))
-  const [paymentMethod, setPaymentMethod] = useState("BANK_TRANSFER")
+  const [paymentMethod, setPaymentMethod] = useState("")
   const [referenceNumber, setReferenceNumber] = useState("")
 
   const mutation = useMutation({
@@ -145,6 +145,7 @@ function PaymentModal({
               onChange={(e) => setPaymentMethod(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm dark:bg-slate-700 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
             >
+              <option value="">Select payment method</option>
               {["BANK_TRANSFER", "CASH", "CHEQUE", "ONLINE", "UPI", "OTHER"].map((m) => (
                 <option key={m} value={m}>{m.replace("_", " ")}</option>
               ))}
@@ -174,7 +175,7 @@ function PaymentModal({
           <button
             id="submit-payment-btn"
             onClick={() => mutation.mutate()}
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || !paymentDate || !paymentMethod || !(Number(amount) > 0) || Number(amount) > invoice.balance_due}
             className="flex-1 px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-lg text-sm font-medium hover:from-blue-700 hover:to-blue-800 transition-all disabled:opacity-50 shadow-sm"
           >
             {mutation.isPending ? "Processing..." : "Record Payment"}

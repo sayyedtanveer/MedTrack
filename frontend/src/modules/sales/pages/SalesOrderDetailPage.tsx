@@ -97,7 +97,7 @@ export default function SalesOrderDetailPage() {
     product_id: '',
     product_type: 'variant',
     uom_id: '',
-    quantity: 1,
+    quantity: 0,
     tax_rate: 0
   });
 
@@ -181,14 +181,10 @@ export default function SalesOrderDetailPage() {
         case 'confirm':
           updated = await ordersApi.confirm(order.id);
           break;
-        case 'ship':
-          updated = await ordersApi.ship(order.id, {
-            line_shipments: Object.fromEntries(order.lines.map((line) => [line.id, line.allocated_qty])),
-          });
-          break;
         case 'deliver':
           updated = await ordersApi.deliver(order.id);
           break;
+        case 'ship':
         case 'create_delivery':
           // Navigates to the DispatchPanel / Delivery creation flow
           navigate(`/sales/orders/${order.id}/delivery/new`);
@@ -227,11 +223,11 @@ export default function SalesOrderDetailPage() {
 
   // Handler: Confirm Cancellation (Req 18.5, 18.7)
   const handleConfirmCancellation = async () => {
-    if (!order) return;
+    if (!order || !cancelReason.trim()) return;
     
     setActionLoading(true);
     try {
-      const updated = await ordersApi.cancel(order.id, cancelReason || undefined);
+      const updated = await ordersApi.cancel(order.id, cancelReason.trim());
       setOrder(updated);
       setError(null);
       setCancelDialogOpen(false);
@@ -258,7 +254,7 @@ export default function SalesOrderDetailPage() {
         tax_rate: newLine.tax_rate,
       });
       setOrder(updated);
-      setNewLine({ ...newLine, product_id: '', quantity: 1 });
+      setNewLine({ ...newLine, product_id: '', quantity: 0 });
       setError(null);
     } catch (err: any) {
       setError(err?.isAxiosError ? extractErrorMessage(err) : (err instanceof Error ? err.message : 'Failed to add line item'));
@@ -798,7 +794,7 @@ export default function SalesOrderDetailPage() {
                   <Input 
                     type="number"
                     min="1"
-                    value={newLine.quantity}
+                    value={newLine.quantity || ''}
                     onChange={(e) => setNewLine({ ...newLine, quantity: parseFloat(e.target.value) || 0 })}
                   />
                 </div>
@@ -806,7 +802,7 @@ export default function SalesOrderDetailPage() {
                   <Button 
                     className="w-full bg-slate-800 hover:bg-slate-700" 
                     onClick={handleAddLine}
-                    disabled={actionLoading}
+                    disabled={actionLoading || !newLine.product_id || !newLine.uom_id || !(newLine.quantity > 0)}
                   >
                     <Plus className="h-4 w-4 mr-2" />
                     Add
@@ -1004,6 +1000,10 @@ export default function SalesOrderDetailPage() {
                 </div>
               ) : null;
             })()}
+            <label className="text-sm">Cancellation reason *
+              <textarea required className="mt-1 w-full rounded border p-2" value={cancelReason}
+                onChange={event => setCancelReason(event.target.value)} />
+            </label>
             {/* Inline error inside dialog (Req 18.7) */}
             {error && cancelDialogOpen && (
               <div className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded text-sm">
@@ -1025,7 +1025,7 @@ export default function SalesOrderDetailPage() {
               <Button
                 variant="destructive"
                 onClick={handleConfirmCancellation}
-                disabled={actionLoading}
+                disabled={actionLoading || !cancelReason.trim()}
               >
                 {actionLoading ? 'Cancelling...' : 'Yes, Cancel Order'}
               </Button>

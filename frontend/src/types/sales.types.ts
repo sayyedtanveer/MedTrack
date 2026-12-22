@@ -225,7 +225,6 @@ export interface SalesOrder {
 
 export interface CreateOrderRequest {
   client_id: string;
-  order_date: string;
   delivery_date: string;
   priority?: OrderPriority; // Added: Optional priority (defaults to NORMAL on backend)
   notes?: string;

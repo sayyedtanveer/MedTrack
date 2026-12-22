@@ -120,26 +120,28 @@ export default function SubcontractOrderDetailPage() {
   // Issue form — uses SubcontractMaterialSelector (raw OR semi_finished components)
   const [issueMat, setIssueMat] = useState("")
   const [issuePendingQty, setIssuePendingQty] = useState<number | null>(null)
-  const [issueQty, setIssueQty] = useState("1")
+  const [issueQty, setIssueQty] = useState("")
   const [issueFrom, setIssueFrom] = useState("")
   const [issueBatchId, setIssueBatchId] = useState("")
 
   // Receive form — uses SubcontractMaterialSelector (defaults to order's output material)
   const [recvMat, setRecvMat] = useState("")
-  const [recvQty, setRecvQty] = useState("1")
+  const [recvQty, setRecvQty] = useState("")
   const [recvWh, setRecvWh] = useState("")
   const [recvBatchNum, setRecvBatchNum] = useState("")
 
   // Return form
   const [retMat, setRetMat] = useState("")
-  const [retQty, setRetQty] = useState("1")
+  const [retQty, setRetQty] = useState("")
   const [retLoc, setRetLoc] = useState("")
 
   const load = async () => {
     if (!orderId) return
     const { data } = await supplyChainApi.getSubcontractOrder(orderId)
     setOrder(data)
-    setRecvQty(String(Math.max(0, (data.quantity ?? 0) - (data.received_quantity ?? 0))))
+    setRecvQty("")
+    setRetQty("")
+    setIssueQty("")
     setRecvMat(data.product_id ?? "")
     setRecvBatchNum(`SCO-${data.order_number}`)
     
@@ -200,7 +202,7 @@ export default function SubcontractOrderDetailPage() {
       if (line) {
         const pending = Math.max(0, line.required_quantity - line.issued_quantity)
         setIssuePendingQty(pending)
-        setIssueQty(String(pending > 0 ? pending : 1))
+        setIssueQty("")
       } else {
         setIssuePendingQty(null)
       }
@@ -747,7 +749,7 @@ export default function SubcontractOrderDetailPage() {
                     disabled={!allowOps} placeholder="Leave blank if not batch-tracked" />
                 </div>
               </div>
-              <Button onClick={issue} disabled={!allowOps || busy || !issueMat || !issueFrom} className="w-full sm:w-auto">
+              <Button onClick={issue} disabled={!allowOps || busy || !issueMat || !issueFrom || !(Number(issueQty) > 0)} className="w-full sm:w-auto">
                 {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Issuing…</> : "Issue to vendor"}
               </Button>
             </div>
@@ -814,7 +816,7 @@ export default function SubcontractOrderDetailPage() {
               ✓ Output batch already recorded: {order.output_batch_id.slice(0, 8)}…
             </p>
           )}
-          <Button onClick={receive} disabled={!allowOps || busy || !recvMat || !recvWh} className="w-full sm:w-auto">
+          <Button onClick={receive} disabled={!allowOps || busy || !recvMat || !recvWh || !(Number(recvQty) > 0)} className="w-full sm:w-auto">
             {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Receiving…</> : "Receive into stock"}
           </Button>
         </section>
@@ -857,7 +859,7 @@ export default function SubcontractOrderDetailPage() {
               </Select>
             </div>
           </div>
-          <Button variant="outline" onClick={returnMat} disabled={!allowOps || busy || !retMat || !retLoc} className="w-full sm:w-auto">
+          <Button variant="outline" onClick={returnMat} disabled={!allowOps || busy || !retMat || !retLoc || !(Number(retQty) > 0)} className="w-full sm:w-auto">
             {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Returning…</> : "Return to warehouse"}
           </Button>
         </section>

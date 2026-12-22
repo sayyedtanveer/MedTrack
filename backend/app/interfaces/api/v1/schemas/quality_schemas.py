@@ -61,7 +61,7 @@ class ApproveInspectionRequest(BaseModel):
     """Request to approve QC inspection."""
     work_order_id: uuid.UUID
     inspection_date: Optional[date] = None
-    remarks: Optional[str] = None
+    remarks: str = Field(min_length=1, pattern=r"\S")
     details: Optional[List[InspectionDetailSchema]] = None
 
 

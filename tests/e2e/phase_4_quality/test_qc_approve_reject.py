@@ -83,7 +83,7 @@ async def test_approve_on_non_qc_pending_returns_422(
     # Try to approve without it being QC_PENDING
     approve_response = await async_client.post(
         f"/api/v1/quality-control/approve",
-        json={"work_order_id": str(wo_id)},
+        json={"work_order_id": str(wo_id), "remarks": "Dimensions verified"},
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     
@@ -138,7 +138,7 @@ async def test_qc_approve_increases_fg_stock_once_gap_3(
     # Approve QC (triggers FG receipt)
     approve_response = await async_client.post(
         f"/api/v1/quality-control/approve",
-        json={"work_order_id": str(wo_id)},
+        json={"work_order_id": str(wo_id), "remarks": "Dimensions verified"},
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert approve_response.status_code == 200
@@ -209,7 +209,7 @@ async def test_qc_approve_updates_so_allocation_and_ready_for_dispatch_gap_8(
     # Approve QC
     approve_response = await async_client.post(
         f"/api/v1/quality-control/approve",
-        json={"work_order_id": str(wo_id)},
+        json={"work_order_id": str(wo_id), "remarks": "Dimensions verified"},
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert approve_response.status_code == 200
@@ -280,7 +280,7 @@ async def test_qc_approve_idempotent_no_duplicate_transaction(
     # First approval
     approve_response_1 = await async_client.post(
         f"/api/v1/quality-control/approve",
-        json={"work_order_id": str(wo_id)},
+        json={"work_order_id": str(wo_id), "remarks": "Dimensions verified"},
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert approve_response_1.status_code == 200
@@ -301,7 +301,7 @@ async def test_qc_approve_idempotent_no_duplicate_transaction(
     # Second approval (duplicate)
     approve_response_2 = await async_client.post(
         f"/api/v1/quality-control/approve",
-        json={"work_order_id": str(wo_id)},
+        json={"work_order_id": str(wo_id), "remarks": "Dimensions verified"},
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert approve_response_2.status_code == 200
@@ -357,7 +357,7 @@ async def test_qc_approve_permission_enforced(
     # Try to approve with insufficient permission
     approve_response = await async_client.post(
         f"/api/v1/quality-control/approve",
-        json={"work_order_id": str(wo_id)},
+        json={"work_order_id": str(wo_id), "remarks": "Dimensions verified"},
         headers={"Authorization": f"Bearer {regular_user_token}"},
     )
     assert approve_response.status_code == 403

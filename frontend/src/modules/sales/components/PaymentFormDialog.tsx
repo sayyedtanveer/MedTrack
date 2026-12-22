@@ -77,7 +77,7 @@ export default function PaymentFormDialog({
   } = useForm<PaymentFormData>({
     resolver: zodResolver(paymentSchema),
     defaultValues: {
-      amount: outstandingBalance,
+      amount: undefined,
       payment_method: 'Bank Transfer',
       payment_date: new Date().toISOString().split('T')[0], // Today's date in YYYY-MM-DD
       notes: '',
@@ -90,7 +90,7 @@ export default function PaymentFormDialog({
   useEffect(() => {
     if (open && invoice) {
       reset({
-        amount: invoice.balance_due,
+        amount: undefined,
         payment_method: 'Bank Transfer',
         payment_date: new Date().toISOString().split('T')[0],
         notes: '',
@@ -273,7 +273,7 @@ export default function PaymentFormDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={recordPaymentMutation.isPending}>
+            <Button type="submit" disabled={recordPaymentMutation.isPending || !(watch("amount") > 0) || watch("amount") > outstandingBalance}>
               {recordPaymentMutation.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}

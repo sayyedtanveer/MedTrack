@@ -38,8 +38,8 @@ export default function SupplierPortalQuotationsPage() {
   const [rfqs, setRfqs] = useState<RFQSummary[]>([])
   const [materials, setMaterials] = useState<Material[]>([])
   const [materialId, setMaterialId] = useState("")
-  const [quantity, setQuantity] = useState("1")
-  const [unitPrice, setUnitPrice] = useState("0")
+  const [quantity, setQuantity] = useState("")
+  const [unitPrice, setUnitPrice] = useState("")
   const [validUntil, setValidUntil] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [materialError, setMaterialError] = useState<string | null>(null)
@@ -91,6 +91,8 @@ export default function SupplierPortalQuotationsPage() {
         valid_until: validUntil || undefined,
       })
       await load(true)
+      setQuantity("")
+      setUnitPrice("")
       toast({ title: "Quotation draft created" })
     } catch (err: any) {
       toast({
@@ -116,6 +118,10 @@ export default function SupplierPortalQuotationsPage() {
   }
 
   const respondToRfq = async (rfq: RFQSummary) => {
+    if (!(Number(unitPrice) > 0)) {
+      toast({ title: "Enter a positive unit price", variant: "destructive" })
+      return
+    }
     const firstLine = rfq.lines?.[0]
     if (!firstLine) {
       toast({ title: "RFQ has no lines", variant: "destructive" })
@@ -125,7 +131,7 @@ export default function SupplierPortalQuotationsPage() {
       await supplyChainApi.supplierSubmitRFQQuote(rfq.id, {
         material_id: firstLine.material_id,
         quantity: firstLine.quantity,
-        unit_price: Number(unitPrice || 0),
+        unit_price: Number(unitPrice),
         valid_until: validUntil || undefined,
       })
       await load(true)
@@ -148,7 +154,7 @@ export default function SupplierPortalQuotationsPage() {
         backHref="/supplier-portal"
         backLabel="Portal"
         actions={
-          <Button onClick={createQuotation} className="w-full sm:w-auto">
+          <Button disabled={!materialId || !(Number(quantity) > 0) || !(Number(unitPrice) > 0)} onClick={createQuotation} className="w-full sm:w-auto">
             <Send className="h-4 w-4" />
             Create quotation draft
           </Button>

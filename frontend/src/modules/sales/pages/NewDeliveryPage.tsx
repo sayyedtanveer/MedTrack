@@ -5,14 +5,14 @@
  * - SO detail page action "Create Delivery Note" → /sales/orders/:id/delivery/new
  * - Dispatch Queue "Create Delivery Note" button  → /deliveries/new?so_id=:soId
  *
- * Loads the SO, shows per-line quantity inputs pre-filled with max dispatchable qty,
+ * Loads the SO, shows per-line quantity inputs with dispatchable limits,
  * then calls POST /deliveries. On success navigates to the delivery dashboard.
  */
 
 import { useState, useEffect } from "react"
 import { useParams, useSearchParams, useNavigate } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
-import { apiClient } from "@/services/api-client"
+import { apiClient, extractErrorMessage } from "@/services/api-client"
 import { ordersApi } from "@/services/sales.service"
 import type { SalesOrder, SalesOrderLine } from "@/types/sales.types"
 import { Button } from "@/components/ui/button"
@@ -51,7 +51,7 @@ export default function NewDeliveryPage() {
   const [qtyErrors, setQtyErrors] = useState<Record<string, string>>({})
   const [completionOpen, setCompletionOpen] = useState(false)
 
-  // Carrier / tracking (optional)
+  // Required shipping details
   const [carrier, setCarrier] = useState("")
   const [tracking, setTracking] = useState("")
   const [notes, setNotes] = useState("")
@@ -62,26 +62,31 @@ export default function NewDeliveryPage() {
       setLoading(false)
       return
     }
+    let active = true
+    setLoading(true)
+    setError(null)
+    setOrder(null)
+    setLineQtys({})
+    setQtyErrors({})
+    setCarrier("")
+    setTracking("")
+    setNotes("")
+    setCompletionOpen(false)
     ordersApi
       .get(soId)
       .then((so) => {
-        setOrder(so)
-        // Pre-fill with max dispatchable per line
-        const init: Record<string, number> = {}
-        so.lines.forEach((l) => {
-          init[l.id] = maxDispatchable(l)
-        })
-        setLineQtys(init)
+        if (active) setOrder(so)
       })
-      .catch(() => setError("Failed to load sales order."))
-      .finally(() => setLoading(false))
+      .catch(() => { if (active) setError("Failed to load sales order.") })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   }, [soId])
 
   const handleQtyChange = (lineId: string, raw: string, line: SalesOrderLine) => {
     const max = maxDispatchable(line)
     const val = Number(raw)
     const errors = { ...qtyErrors }
-    if (isNaN(val) || val < 0) {
+    if (!Number.isFinite(val) || val < 0) {
       errors[lineId] = "Enter a valid quantity"
     } else if (val > max) {
       errors[lineId] = `Max: ${max}`
@@ -89,28 +94,28 @@ export default function NewDeliveryPage() {
       delete errors[lineId]
     }
     setQtyErrors(errors)
-    setLineQtys((prev) => ({ ...prev, [lineId]: isNaN(val) ? 0 : val }))
+    setLineQtys(prev => {
+      const next = { ...prev }
+      if (raw === "") delete next[lineId]
+      else next[lineId] = val
+      return next
+    })
   }
 
+  const lines = (order?.lines ?? [])
+    .filter(line => lineQtys[line.id] > 0)
+    .map(line => ({ sales_order_line_id: line.id, quantity: lineQtys[line.id] }))
+  const missing = [
+    !lines.length && "a dispatch quantity",
+    Object.keys(qtyErrors).length > 0 && "valid quantities within the available limits",
+    !carrier.trim() && "carrier",
+    !tracking.trim() && "tracking number",
+    !notes.trim() && "delivery notes",
+  ].filter(Boolean)
+  const canCreate = order?.id === soId && !missing.length && !submitting
+
   const handleSubmit = async (productionCompleted = false) => {
-    if (!order) return
-    const lines = order.lines
-      .filter((l) => (lineQtys[l.id] ?? 0) > 0)
-      .map((l) => ({
-        sales_order_line_id: l.id,
-        quantity: lineQtys[l.id],
-      }))
-
-    if (lines.length === 0) {
-      toast.error("Enter at least one line quantity > 0")
-      return
-    }
-
-    if (Object.keys(qtyErrors).length > 0) {
-      toast.error("Fix quantity errors before saving")
-      return
-    }
-
+    if (!order || !canCreate) return
     setSubmitting(true)
     try {
       if (!productionCompleted) {
@@ -123,18 +128,18 @@ export default function NewDeliveryPage() {
       const payload = {
         sales_order_id: order.id,
         lines,
-        carrier: carrier || null,
-        tracking_number: tracking || null,
-        notes: notes || null,
+        carrier: carrier.trim(),
+        tracking_number: tracking.trim(),
+        notes: notes.trim(),
       }
       const { data } = await apiClient.post("/deliveries", payload)
       toast.success(`Delivery note ${data.delivery_number} created`)
       queryClient.invalidateQueries({ queryKey: ["active-deliveries"] })
       queryClient.invalidateQueries({ queryKey: ["delivery-dispatch-queue"] })
-      queryClient.invalidateQueries({ queryKey: ["deliveries", order.id] })
+      queryClient.invalidateQueries({ queryKey: ["deliveries"] })
       navigate("/delivery/dashboard")
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to create delivery note")
+    } catch (err: unknown) {
+      toast.error(extractErrorMessage(err))
     } finally {
       setSubmitting(false)
     }
@@ -234,7 +239,9 @@ export default function NewDeliveryPage() {
                             type="number"
                             min={0}
                             max={max}
-                            value={lineQtys[line.id] ?? max}
+                            aria-label={`Dispatch quantity for ${line.id}`}
+                            step="any"
+                            value={lineQtys[line.id] ?? ""}
                             onChange={(e) => handleQtyChange(line.id, e.target.value, line)}
                             className={`w-24 text-right ${err ? "border-red-400" : ""}`}
                           />
@@ -253,28 +260,28 @@ export default function NewDeliveryPage() {
       {/* Shipping details */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Shipping Details (Optional)</CardTitle>
+          <CardTitle className="text-base">Shipping Details</CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <Label className="text-xs">Carrier</Label>
-            <Input
+            <Label htmlFor="delivery-carrier" className="text-xs">Carrier *</Label>
+            <Input id="delivery-carrier" required maxLength={120}
               placeholder="e.g. FedEx, UPS"
               value={carrier}
               onChange={(e) => setCarrier(e.target.value)}
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Tracking Number</Label>
-            <Input
+            <Label htmlFor="delivery-tracking" className="text-xs">Tracking Number *</Label>
+            <Input id="delivery-tracking" required maxLength={120}
               placeholder="e.g. 1234567890"
               value={tracking}
               onChange={(e) => setTracking(e.target.value)}
             />
           </div>
           <div className="col-span-2 space-y-1.5">
-            <Label className="text-xs">Notes</Label>
-            <Input
+            <Label htmlFor="delivery-notes" className="text-xs">Notes *</Label>
+            <Input id="delivery-notes" required
               placeholder="Any delivery instructions..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -283,6 +290,9 @@ export default function NewDeliveryPage() {
         </CardContent>
       </Card>
 
+      {missing.length > 0 && dispatchableLines.length > 0 && (
+        <p role="status" className="text-sm text-amber-800">Enter {missing.join(", ")} to create a delivery note.</p>
+      )}
       {/* Summary */}
       <Card className="bg-muted/20">
         <CardContent className="pt-4 flex items-center justify-between">
@@ -295,7 +305,7 @@ export default function NewDeliveryPage() {
             </Button>
             <Button
               onClick={() => void handleSubmit()}
-              disabled={submitting || dispatchableLines.length === 0}
+              disabled={!canCreate}
               className="bg-teal-600 hover:bg-teal-700"
             >
               {submitting ? (

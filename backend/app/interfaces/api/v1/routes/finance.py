@@ -7,7 +7,7 @@ from datetime import date
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.application.finance.finance_service import FinanceService
@@ -60,7 +60,7 @@ class InvoiceCreateManual(BaseModel):
     client_id: uuid.UUID
     invoice_date: date
     due_date: date
-    lines: List[InvoiceLineCreate]
+    lines: List[InvoiceLineCreate] = Field(min_length=1)
     notes: Optional[str] = None
     terms: Optional[str] = None
 
@@ -69,7 +69,7 @@ class PaymentCreate(BaseModel):
     invoice_id: uuid.UUID
     amount: float = Field(gt=0)
     payment_date: date
-    payment_method: str = "BANK_TRANSFER"
+    payment_method: str = Field(min_length=1, pattern=r"\S")
     reference_number: Optional[str] = None
     notes: Optional[str] = None
 
@@ -77,13 +77,19 @@ class PaymentCreate(BaseModel):
 class SupplierInvoiceCreate(BaseModel):
     supplier_id: uuid.UUID
     purchase_order_id: Optional[uuid.UUID] = None
-    supplier_invoice_ref: Optional[str] = None
+    supplier_invoice_ref: str = Field(min_length=1, pattern=r"\S")
     invoice_date: date
     due_date: date
-    subtotal: float
-    tax_amount: float = 0
-    grand_total: float
+    subtotal: float = Field(gt=0)
+    tax_amount: float = Field(default=0, ge=0)
+    grand_total: float = Field(gt=0)
     notes: Optional[str] = None
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.due_date < self.invoice_date:
+            raise ValueError("Due date cannot precede invoice date")
+        return self
 
 
 class SupplierPaymentCreate(BaseModel):

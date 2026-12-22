@@ -111,14 +111,18 @@ async def test_partial_delivery_waits_for_remaining_products_before_invoice(sess
         return delivery
 
     first = await delivery_for(lines[0], 'TEST-DO-1')
-    await service.ship(tenant_id=tenant, delivery_id=first.id, shipped_by=uuid4())
+    await service.ship(tenant_id=tenant, delivery_id=first.id, shipped_by=uuid4(),
+                       carrier="Courier", tracking_number="first", notes="Gate 2")
+    assert first.tracking_number == "first" and first.notes == "Gate 2"
     assert order.status == 'PRODUCTION'
     if deliver_first_early:
         await service.deliver(tenant_id=tenant, delivery_id=first.id, delivered_by=uuid4())
     invoice.assert_not_awaited()
     lines[1].allocated_quantity = 1
     second = await delivery_for(lines[1], 'TEST-DO-2')
-    await service.ship(tenant_id=tenant, delivery_id=second.id, shipped_by=uuid4())
+    await service.ship(tenant_id=tenant, delivery_id=second.id, shipped_by=uuid4(),
+                       carrier="Courier", tracking_number="second", notes="Gate 2")
+    assert second.tracking_number == "second" and second.notes == "Gate 2"
     assert order.status == 'SHIPPED'
     if not deliver_first_early:
         await service.deliver(tenant_id=tenant, delivery_id=first.id, delivered_by=uuid4())

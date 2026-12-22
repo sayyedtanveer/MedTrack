@@ -1,5 +1,4 @@
 import { apiClient } from "./api-client"
-import type { SalesOrder } from "@/types/sales.types"
 
 export type DeliveryLine = {
   id: string
@@ -40,26 +39,8 @@ export const deliveryService = {
     return (Array.isArray(data) ? data : []).map(normalizeDelivery)
   },
 
-  async createFromOrder(order: SalesOrder, payload?: { carrier?: string; tracking_number?: string; notes?: string }) {
-    const lines = order.lines
-      .map((line) => ({
-        sales_order_line_id: line.id,
-        quantity: Math.max(Number(line.allocated_qty || 0) - Number(line.shipped_qty || 0), 0),
-      }))
-      .filter((line) => line.quantity > 0)
-
-    const { data } = await apiClient.post("/deliveries", {
-      sales_order_id: order.id,
-      lines,
-      carrier: payload?.carrier || null,
-      tracking_number: payload?.tracking_number || null,
-      notes: payload?.notes || null,
-    })
-    return normalizeDelivery(data)
-  },
-
-  async ship(deliveryId: string, payload?: { carrier?: string; tracking_number?: string }) {
-    const { data } = await apiClient.post(`/deliveries/${deliveryId}/ship`, payload || {})
+  async ship(deliveryId: string, payload: { carrier: string; tracking_number: string; notes: string }) {
+    const { data } = await apiClient.post(`/deliveries/${deliveryId}/ship`, payload)
     return normalizeDelivery(data)
   },
 

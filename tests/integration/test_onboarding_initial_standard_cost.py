@@ -433,7 +433,7 @@ async def test_completed_grns_update_purchase_summary_without_changing_standard_
                     status=status, created_by=env.user)
             session.add(grn)
             session.add(GRNLineModel(id=uuid4(), tenant_id=env.tenant, grn_id=grn.id, po_line_id=uuid4(),
-                    material_id=material.id, po_quantity=5, received_quantity=5, unit_price=Decimal(price)))
+                    material_id=material.id, po_quantity=5, received_quantity=5, accepted_quantity=5, unit_price=Decimal(price)))
         await session.commit()
     async with env.factory() as session:
         summary = await PurchaseHistoryQueryService(session).get_purchasing_summary(material.id, env.tenant)
