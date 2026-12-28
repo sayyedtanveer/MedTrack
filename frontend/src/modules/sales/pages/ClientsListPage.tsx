@@ -20,7 +20,7 @@ import { formatCurrency } from '@/utils/currency';
 import { useToast } from '@/hooks/use-toast';
 import { useAuthStore } from '@/app/store/authStore';
 import { usePermissions } from '@/hooks/usePermissions';
-import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTrigger, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { MasterDataImportWizard } from '@/components/data/MasterDataImportWizard';
 import { Upload, Download } from 'lucide-react';
 import apiClient from '@/services/api-client';
@@ -228,7 +228,9 @@ export default function ClientsListPage() {
                 Import
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="flex flex-col gap-0 p-0 overflow-hidden w-[calc(100vw-1rem)] sm:w-full max-w-3xl max-h-[calc(100dvh-1rem)]" aria-label="Import clients">
+              <DialogTitle className="sr-only">Import clients</DialogTitle>
+              <DialogDescription className="sr-only">Import new or update existing client records from Excel.</DialogDescription>
               <MasterDataImportWizard 
                 moduleName="clients"
                 apiPrefix="/sales/clients"

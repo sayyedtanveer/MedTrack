@@ -10,6 +10,7 @@ from backend.app.infrastructure.persistence.models.sales_models import ClientMod
 class ClientImportService(BaseImportService):
     model = ClientModel
     entity_type = "customer"
+    export_fields = {'Name*': 'name', 'Email': 'email', 'Phone': 'phone', 'Address': 'address', 'GST Number': 'gst_number', 'Credit Limit': 'credit_limit', 'Payment Terms (Days)': 'payment_terms_days'}
     preserve_on_blank = frozenset({"credit_limit"})
 
     def __init__(self, session, tenant_id, user_id):
@@ -17,12 +18,11 @@ class ClientImportService(BaseImportService):
         self.module_name = "CLIENTS"
 
     def get_template_columns(self) -> list[str]:
-        return ["Code", "Name*", "Email", "Phone", "Address", "GST Number",
+        return ["Name*", "Email", "Phone", "Address", "GST Number",
                 "Credit Limit", "Payment Terms (Days)"]
 
     def get_instructions(self) -> list[tuple[str, str]]:
         return super().get_instructions() + [
-            ("Code", "Optional; unique client code, max 50 characters. Blank generates a code."),
             ("Name*", "Mandatory, max 255 characters."),
             ("Email", "Optional, valid email address, max 255 characters."),
             ("Phone", "Optional, max 20 characters. Use text to preserve leading zeros."),

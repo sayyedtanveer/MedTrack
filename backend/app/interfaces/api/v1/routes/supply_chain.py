@@ -447,6 +447,7 @@ async def export_suppliers(
 @router.get("/suppliers/import/template", dependencies=[Depends(require_permission("procurement:write"))])
 async def get_supplier_import_template(
     request: Request,
+    mode: str = Query("CREATE_NEW"),
     tenant_id: UUID = Depends(get_current_tenant_id),
     user_id: UUID = Depends(get_current_user_id),
 ):
@@ -454,7 +455,10 @@ async def get_supplier_import_template(
     container = get_container(request)
     async with container.session_factory() as session:
         service = SupplierImportService(session, tenant_id, user_id)
-        file_bytes = service.generate_template()
+        try:
+            file_bytes = await service.download_template(mode)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         
         from fastapi.responses import Response
         output = io.BytesIO(file_bytes)
@@ -468,6 +472,7 @@ async def get_supplier_import_template(
 async def preview_supplier_import(
     request: Request,
     file: UploadFile = File(...),
+    mode: str = Form("CREATE_NEW"),
     tenant_id: UUID = Depends(get_current_tenant_id),
     user_id: UUID = Depends(get_current_user_id),
 ):
@@ -477,7 +482,7 @@ async def preview_supplier_import(
         service = SupplierImportService(session, tenant_id, user_id)
         content = await file.read()
         try:
-            session_id = await service.parse_and_store_preview(content)
+            session_id = await service.parse_and_store_preview(content, mode)
             return await service.preview_result(session_id)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

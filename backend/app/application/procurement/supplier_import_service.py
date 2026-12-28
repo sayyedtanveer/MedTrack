@@ -9,6 +9,7 @@ from backend.app.infrastructure.persistence.models.supplier_model import Supplie
 class SupplierImportService(BaseImportService):
     model = SupplierModel
     entity_type = "supplier"
+    export_fields = {'Name*': 'name', 'Contact Person': 'contact_person', 'Email': 'email', 'Phone': 'phone', 'Address': 'address', 'GST Number': 'gst', 'Payment Terms': 'payment_terms', 'Performance Rating': 'performance_rating'}
     preserve_on_blank = frozenset({"performance_rating"})
 
     def __init__(self, session, tenant_id, user_id):
@@ -16,12 +17,11 @@ class SupplierImportService(BaseImportService):
         self.module_name = "SUPPLIERS"
 
     def get_template_columns(self) -> list[str]:
-        return ["Code", "Name*", "Contact Person", "Email", "Phone", "Address",
+        return ["Name*", "Contact Person", "Email", "Phone", "Address",
                 "GST Number", "Payment Terms", "Performance Rating"]
 
     def get_instructions(self) -> list[tuple[str, str]]:
         return super().get_instructions() + [
-            ("Code", "Optional; unique supplier code, max 50 characters. Blank generates a code."),
             ("Name*", "Mandatory, max 255 characters."),
             ("Email", "Optional, valid email address."),
             ("Performance Rating", "Optional, decimal between 0.00 and 5.00."),

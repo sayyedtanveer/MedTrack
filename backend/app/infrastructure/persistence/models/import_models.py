@@ -29,7 +29,7 @@ class ImportSessionModel(Base):
     
     module: Mapped[str] = mapped_column(String(50), nullable=False) # e.g. "CLIENTS", "SUPPLIERS"
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="PREVIEW") # PREVIEW, COMPLETED, FAILED
-    duplicate_strategy: Mapped[str] = mapped_column(String(30), nullable=False, default="SKIP") # SKIP, UPDATE, FAIL_IMPORT
+    duplicate_strategy: Mapped[str] = mapped_column(String(30), nullable=False, default="SKIP") # Preview mode; completed mode/strategy (no schema change)
     
     total_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     valid_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

@@ -8,6 +8,7 @@ import ResponsiveDataList from "@/components/shared/ResponsiveDataList"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -341,7 +342,9 @@ export default function SuppliersListPage() {
                 Import
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="flex flex-col gap-0 p-0 overflow-hidden w-[calc(100vw-1rem)] sm:w-full max-w-3xl max-h-[calc(100dvh-1rem)]" aria-label="Import suppliers">
+              <DialogTitle className="sr-only">Import suppliers</DialogTitle>
+              <DialogDescription className="sr-only">Import new or update existing supplier records from Excel.</DialogDescription>
               <MasterDataImportWizard 
                 moduleName="suppliers"
                 apiPrefix="/suppliers"

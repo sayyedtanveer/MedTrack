@@ -16,6 +16,7 @@ from backend.app.infrastructure.persistence.models.item_template_model import It
 from backend.app.infrastructure.persistence.models.material_category_model import MaterialCategoryModel
 from backend.app.infrastructure.persistence.models.material_model import MaterialModel
 from backend.app.infrastructure.persistence.models.sales_models import ClientModel
+from backend.app.infrastructure.persistence.models.supplier_model import SupplierModel
 from backend.app.infrastructure.persistence.models.number_series_models import (
     NumberSeriesConfigModel,
     NumberSeriesPrefixModel,
@@ -350,18 +351,17 @@ class ItemCodeService:
                 return candidate
 
     async def code_exists(self, *, tenant_id: uuid.UUID, code: str, target: str) -> bool:
-        if target == "material":
-            model = MaterialModel
-        elif target == "customer":
-            model = ClientModel
-        else:
-            model = ItemTemplateModel
+        models = {"material": MaterialModel, "customer": ClientModel, "supplier": SupplierModel}
+        model = models.get(target, ItemTemplateModel)
         stmt = select(model.id).where(
             model.tenant_id == tenant_id,
             func.upper(model.code) == normalize_item_code(code),
-            model.is_deleted.is_(False),
         )
-        return (await self._session.execute(stmt)).scalar_one_or_none() is not None
+        # Client and supplier uniqueness includes soft-deleted rows. Their
+        # codes remain reserved; generating one again would fail at INSERT.
+        if target not in {"customer", "supplier"}:
+            stmt = stmt.where(model.is_deleted.is_(False))
+        return (await self._session.execute(stmt.limit(1))).scalar_one_or_none() is not None
 
     async def _initial_next_number(
         self,
@@ -453,7 +453,10 @@ class ItemCodeService:
         # Determine the target model for uniqueness check
         target = "material" if entity_type == "material" else entity_type
 
-        # Generate unique code with retry loop
+        # Generate unique code with retry loop. A migrated tenant may have
+        # existing customer/supplier codes while its sequence is still at 1.
+        # Scan the occupied run only on collision instead of failing after 100.
+        collision_scan_done = False
         for _ in range(MAX_GENERATION_ATTEMPTS):
             seq_str = str(sequence.next_number).zfill(config.sequence_length)
             if middle:
@@ -482,6 +485,18 @@ class ItemCodeService:
                             "Failed to log audit for code generation: %s", e
                         )
                 return candidate
+
+            if target in {"customer", "supplier"} and not collision_scan_done:
+                collision_scan_done = True
+                model = ClientModel if target == "customer" else SupplierModel
+                stem = f"{prefix}{config.separator}{middle}{config.separator}" if middle else f"{prefix}{config.separator}"
+                codes = (await self._session.execute(select(model.code).where(
+                    model.tenant_id == tenant_id,
+                    func.upper(model.code).startswith(stem.upper(), autoescape=True),
+                ))).scalars().all()
+                occupied = {str(code).upper() for code in codes}
+                while (stem + str(sequence.next_number).zfill(config.sequence_length)).upper() in occupied:
+                    sequence.next_number += 1
 
         raise ValueError(
             f"Failed to generate a unique code for entity_type='{entity_type}' "
