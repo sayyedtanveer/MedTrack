@@ -180,6 +180,19 @@ async def list_suggestions(
     return suggestions
 
 
+@router.get("/mrp/suggestions/page")
+async def list_suggestions_page(
+    request: Request,
+    status_filter: Optional[str] = Query(default=None, alias="status", pattern="^(pending|approved|rejected|converted)$"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=100),
+    tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+):
+    container = get_container(request)
+    async with container.session_factory() as session:
+        return await MRPService(session).get_suggestions_page(tenant_id, status_filter, page, page_size)
+
+
 @router.post("/mrp/suggestions/{suggestion_id}/approve", status_code=status.HTTP_200_OK, dependencies=[Depends(require_permission("procurement:write"))])
 async def approve_suggestion(
     suggestion_id: str,

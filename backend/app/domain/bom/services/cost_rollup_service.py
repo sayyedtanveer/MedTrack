@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Optional, Protocol, Dict, Any, Tuple, cast
 
@@ -24,6 +25,14 @@ class CostProvider(Protocol):
 
     async def get_operation_cost(self, tenant_id: uuid.UUID, operation_id: uuid.UUID) -> Optional[Decimal]:
         ...
+
+
+@dataclass
+class _CostLookupCache:
+    """One calculation only; never cache live prices across requests."""
+    resolutions: dict[object, ComponentResolution] = field(default_factory=dict)
+    materials: dict[uuid.UUID, Optional[Decimal]] = field(default_factory=dict)
+    operations: dict[uuid.UUID, Optional[Decimal]] = field(default_factory=dict)
 
 
 class CostRollupService:
@@ -53,6 +62,7 @@ class CostRollupService:
         mat, op, making, total, missing, tree = await self._calculate_recursive(
             tenant_id, current_bom, 1, max_depth, frozenset(), Decimal("1"), exact_tree=exact_tree,
             remaining_rows=[tree_row_limit] if tree_row_limit is not None else None,
+            cache=_CostLookupCache(),
         )
         currency, symbol = await self._tenant_provider.get_tenant_currency(tenant_id)
         tree.update(currency_code=currency, currency_symbol=symbol)
@@ -63,10 +73,21 @@ class CostRollupService:
             "is_complete": not missing, "missing_costs": missing, "tree": tree,
         }
 
+    async def _material_cost(self, tenant_id: uuid.UUID, material_id: uuid.UUID, cache: _CostLookupCache) -> Optional[Decimal]:
+        if material_id not in cache.materials:
+            cache.materials[material_id] = await self._cost_provider.get_material_cost(tenant_id, material_id)
+        return cache.materials[material_id]
+
+    async def _operation_cost(self, tenant_id: uuid.UUID, operation_id: uuid.UUID, cache: _CostLookupCache) -> Optional[Decimal]:
+        if operation_id not in cache.operations:
+            cache.operations[operation_id] = await self._cost_provider.get_operation_cost(tenant_id, operation_id)
+        return cache.operations[operation_id]
+
     async def _calculate_recursive(
         self, tenant_id: uuid.UUID, bom: BillOfMaterial, depth: int, max_depth: int,
         path: frozenset[uuid.UUID], multiplier: Decimal, *, structure_only: bool = False,
         exact_tree: bool = False, remaining_rows: list[int] | None = None,
+        cache: _CostLookupCache,
     ) -> Tuple[Decimal, Decimal, Decimal, Decimal, list[Dict[str, Any]], Dict[str, Any]]:
         number = (lambda value: value) if exact_tree else float
         mat = op = making = Decimal("0")
@@ -100,15 +121,23 @@ class CostRollupService:
                     Decimal("1") + Decimal(str(line.scrap_percentage)) / Decimal("100")
                 )
                 global_quantity = quantity * multiplier
-                if self._resolver is not None:
-                    resolution = await self._resolver.resolve_component(tenant_id, line)
-                else:
-                    child = None if line.material_id else await self._bom_provider.get_active_bom(
-                        tenant_id=tenant_id, template_id=line.template_id, variant_id=line.variant_id,
-                    )
-                    resolution = ComponentResolution(child_bom=child)
-                    if not line.material_id and child is None:
-                        resolution.reason, resolution.message = "BOM_MISSING", "Active child BOM is missing"
+                # The infrastructure resolver declares the exact fields that
+                # affect resolution (identity/UOM). Other resolver implementations
+                # retain line-specific caching and their existing contract.
+                cache_key_fn = getattr(type(self._resolver), "component_lookup_key", None)
+                key = cache_key_fn(line) if cache_key_fn is not None else line.id
+                if key not in cache.resolutions:
+                    if self._resolver is not None:
+                        resolution = await self._resolver.resolve_component(tenant_id, line)
+                    else:
+                        child = None if line.material_id else await self._bom_provider.get_active_bom(
+                            tenant_id=tenant_id, template_id=line.template_id, variant_id=line.variant_id,
+                        )
+                        resolution = ComponentResolution(child_bom=child)
+                        if not line.material_id and child is None:
+                            resolution.reason, resolution.message = "BOM_MISSING", "Active child BOM is missing"
+                    cache.resolutions[key] = resolution
+                resolution = cache.resolutions[key]
                 details = resolution.details
                 node: Dict[str, Any] = {
                     "id": str(component_id), "line_id": str(line.id),
@@ -137,7 +166,7 @@ class CostRollupService:
                         _, _, _, _, child_issues, recipe = await self._calculate_recursive(
                             tenant_id, child, depth + 1, max_depth, next_path,
                             Decimal("1") if reason else global_quantity, structure_only=True,
-                            exact_tree=exact_tree, remaining_rows=remaining_rows,
+                            exact_tree=exact_tree, remaining_rows=remaining_rows, cache=cache,
                         )
                         node.update(bom_id=str(child.id), children=recipe["children"], cost_basis="UNRESOLVED")
                         missing.extend(child_issues)
@@ -145,7 +174,7 @@ class CostRollupService:
                 if resolution.child_bom is not None:
                     cm, co, ck, child_total, child_missing, child_tree = await self._calculate_recursive(
                         tenant_id, resolution.child_bom, depth + 1, max_depth, next_path, global_quantity,
-                        exact_tree=exact_tree, remaining_rows=remaining_rows,
+                        exact_tree=exact_tree, remaining_rows=remaining_rows, cache=cache,
                     )
                     node.update(
                         bom_id=str(resolution.child_bom.id), children=child_tree["children"],
@@ -154,7 +183,7 @@ class CostRollupService:
                     )
                     if exact_tree:
                         if line.material_id is not None and not structure_only:
-                            node["stored_standard_cost"] = await self._cost_provider.get_material_cost(tenant_id, line.material_id)
+                            node["stored_standard_cost"] = await self._material_cost(tenant_id, line.material_id, cache)
                         node["operations"] = child_tree.get("operations", [])
                     if child_missing:
                         missing.extend(child_missing)
@@ -168,7 +197,7 @@ class CostRollupService:
                                         "message": "Active child BOM is missing"})
                         node.update(is_complete=False, reason="BOM_MISSING", message="Active child BOM is missing")
                         continue
-                    unit_cost = await self._cost_provider.get_material_cost(tenant_id, line.material_id)
+                    unit_cost = await self._material_cost(tenant_id, line.material_id, cache)
                     if unit_cost is None:
                         missing.append({"component_type": "material", "component_id": str(component_id),
                                         "name": node["name"], "code": node["code"],
@@ -182,7 +211,7 @@ class CostRollupService:
                     remaining_rows[0] -= 1
                     if remaining_rows[0] < 0:
                         raise OverflowError("BOM report exceeds the component and operation row limit")
-                value = (await self._cost_provider.get_operation_cost(tenant_id, bom_op.operation_id)
+                value = (await self._operation_cost(tenant_id, bom_op.operation_id, cache)
                          if bom_op.tenant_id == tenant_id else None)
                 if exact_tree:
                     tree.setdefault("operations", []).append({

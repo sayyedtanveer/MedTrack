@@ -30,7 +30,7 @@ export default function StorekeeperDashboardPage() {
   const [expandedBatch, setExpandedBatch] = useState<string | null>(null);
 
   const issueRes = useQuery({ queryKey: ['storekeeper-issue-queue'], queryFn: storekeeperService.getIssueQueue });
-  const shortageRes = useQuery({ queryKey: ['storekeeper-shortage-queue'], queryFn: storekeeperService.getShortageQueue });
+  const shortageRes = useQuery({ queryKey: ['storekeeper-shortage-count'], queryFn: storekeeperService.getShortageCount });
   const reservationRes = useQuery({ queryKey: ['storekeeper-reservations'], queryFn: storekeeperService.getPendingReservations });
   const returnsRes = useQuery({ queryKey: ['storekeeper-returns'], queryFn: storekeeperService.getPendingReturns });
   const alertsRes = useQuery({ queryKey: ['storekeeper-alerts'], queryFn: storekeeperService.getInventoryAlerts });
@@ -71,7 +71,7 @@ export default function StorekeeperDashboardPage() {
   });
 
   const issueQueue = issueRes.data?.data ?? [];
-  const shortages = shortageRes.data?.data ?? [];
+  const shortageCount = shortageRes.data?.data.count ?? 0;
   const reservations = reservationRes.data?.data ?? [];
   const returns = returnsRes.data?.data ?? [];
   const alerts = alertsRes.data?.data ?? [];
@@ -82,7 +82,7 @@ export default function StorekeeperDashboardPage() {
   const traceResolved = traceRes.data?.data?.resolved;
   const summaryCards = [
     { label: 'Pending reservations', value: reservations.length, Icon: Package },
-    { label: 'Shortages', value: shortages.length, Icon: AlertTriangle },
+    { label: 'Shortages', value: shortageCount, Icon: AlertTriangle },
     { label: 'Pending returns', value: returns.length, Icon: RotateCcw },
     { label: 'Near-empty batches', value: nearEmptyCount, Icon: Boxes },
     { label: 'Blocked stock', value: blockedCount, Icon: AlertCircle },

@@ -79,6 +79,15 @@ async def get_shortage_queue(
     return queue
 
 
+@router.get("/shortage-count")
+async def get_shortage_count(
+    tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    session: AsyncSession = Depends(_get_db_session),
+):
+    """Dashboard counter without serializing every shortage row."""
+    return {"count": await StorekeeperService(session).get_shortage_count(tenant_id=tenant_id)}
+
+
 @router.get("/partially-issued-wo", response_model=list[PartiallyIssuedWOResponse])
 async def get_partially_issued_wo(
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),

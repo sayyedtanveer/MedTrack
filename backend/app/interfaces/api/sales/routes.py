@@ -482,17 +482,12 @@ async def preview_client_import(
     async with container.session_factory() as session:
         service = ClientImportService(session, tenant_id, user_id)
         content = await file.read()
-        session_id = await service.parse_and_store_preview(content)
-        
-        from backend.app.infrastructure.persistence.models.import_models import ImportSessionModel
-        import_session = await session.get(ImportSessionModel, session_id)
-        
-        return {
-            "session_id": str(session_id),
-            "total_rows": import_session.total_rows,
-            "valid_rows": import_session.valid_rows,
-            "error_rows": import_session.error_rows,
-        }
+        try:
+            session_id = await service.parse_and_store_preview(content)
+            return await service.preview_result(session_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @router.post("/clients/import/confirm", dependencies=[Depends(require_permission("sales:write"))])
 async def confirm_client_import(
@@ -507,10 +502,14 @@ async def confirm_client_import(
     async with container.session_factory() as session:
         service = ClientImportService(session, tenant_id, user_id)
         try:
-            await service.execute_import(session_id, duplicate_strategy)
-            return {"status": "success"}
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            return await service.execute_import(session_id, duplicate_strategy)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            await session.rollback()
+            # Do not disclose SQL statements, database internals or unrelated records.
+            raise HTTPException(status_code=500, detail="Import could not be completed. No changes were committed; please retry.") from exc
+
 
 @router.get("/clients/import/{session_id}/errors", dependencies=[Depends(require_permission("sales:write"))])
 async def download_client_import_errors(

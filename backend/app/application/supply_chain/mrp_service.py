@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import List, Optional
 
-from sqlalchemy import cast, delete, func, select, String
+from sqlalchemy import cast, delete, func, or_, select, String, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.application.supply_chain.po_number_service import PONumberService
@@ -150,6 +151,40 @@ class MRPService:
         rows = (await self._session.execute(stmt)).scalars().all()
         return [self._serialize(row) for row in rows]
 
+    async def get_suggestions_page(self, tenant_id: uuid.UUID, status_filter: Optional[str],
+                                   page: int, page_size: int) -> dict:
+        """Return a bounded list and tenant-wide counters, preserving the legacy array endpoint."""
+        model = MRPSuggestionModel
+        stmt = select(model).where(model.tenant_id == tenant_id)
+        if status_filter:
+            stmt = stmt.where(model.status == status_filter)
+        result = await self._session.execute(
+            stmt.order_by(model.created_at.desc(), model.id.desc()).offset((page-1)*page_size).limit(page_size)
+        )
+        items = [self._serialize(row) for row in result.scalars().all()]
+        today = datetime.now(timezone.utc).date()
+        # PostgreSQL DATE - DATE returns days; SQLite uses julian-day difference.
+        days = (func.julianday(model.need_by_date) - func.julianday(today)
+                if self._session.get_bind().dialect.name == "sqlite" else model.need_by_date - today)
+        pending = model.status == "pending"
+        summary_stmt = select(
+            func.count(model.id).label("total"),
+            *(func.count(model.id).filter(model.status == status).label(status)
+              for status in ("pending", "approved", "rejected", "converted")),
+            func.coalesce(func.sum(model.net_requirement), 0).label("total_net"),
+            func.count(model.id).filter(pending, model.need_by_date < today).label("overdue"),
+            func.count(model.id).filter(pending, or_(model.supplier_id.is_(None), model.supplier_name == "No Supplier")).label("no_supplier"),
+            func.count(model.id).filter(pending, days >= 0, days <= model.lead_time_days).label("lead_time_risk"),
+        ).where(model.tenant_id == tenant_id)
+        summary = (await self._session.execute(summary_stmt)).one()._mapping
+        total = int(summary.get(status_filter, 0)) if status_filter else int(summary["total"])
+        return {
+            "items": items, "total": total, "page": page, "page_size": page_size,
+            "summary": {**{key: int(summary[key]) for key in ("total","pending","approved","rejected","converted")},
+                        "totalNet": float(summary["total_net"])},
+            "exceptions": {key: int(summary[key]) for key in ("overdue","no_supplier","lead_time_risk")},
+        }
+
     async def approve_suggestion(self, tenant_id: uuid.UUID, suggestion_id: str) -> dict:
         return await self._set_status(tenant_id, suggestion_id, "approved")
 
@@ -157,15 +192,25 @@ class MRPService:
         return await self._set_status(tenant_id, suggestion_id, "rejected")
 
     async def bulk_approve(self, tenant_id: uuid.UUID, suggestion_ids: List[str]) -> dict:
-        count = 0
-        for suggestion_id in suggestion_ids:
-            try:
-                await self._set_status(tenant_id, suggestion_id, "approved", commit=False)
-                count += 1
-            except ValueError:
-                continue
+        # Keep the existing per-input count (including repeated valid IDs),
+        # but apply tenant-scoped updates in bounded batches instead of N reads.
+        counts = Counter(uuid.UUID(value) for value in suggestion_ids if _is_valid_uuid(value))
+        ids = list(counts)
+        approved = 0
+        for offset in range(0, len(ids), 1000):
+            result = await self._session.execute(
+                update(MRPSuggestionModel)
+                .where(
+                    MRPSuggestionModel.tenant_id == tenant_id,
+                    MRPSuggestionModel.id.in_(ids[offset:offset + 1000]),
+                    MRPSuggestionModel.status != "converted",
+                )
+                .values(status="approved", updated_at=datetime.now(timezone.utc))
+                .returning(MRPSuggestionModel.id)
+            )
+            approved += sum(counts[item_id] for item_id in result.scalars().all())
         await self._session.commit()
-        return {"approved": count}
+        return {"approved": approved}
 
     async def convert_to_po(
         self,
@@ -242,6 +287,7 @@ class MRPService:
             .join(PurchaseOrderModel, PurchaseOrderLineModel.purchase_order_id == PurchaseOrderModel.id)
             .where(
                 PurchaseOrderModel.tenant_id == tenant_id,
+                PurchaseOrderLineModel.tenant_id == tenant_id,
                 PurchaseOrderModel.is_deleted.is_(False),
                 PurchaseOrderModel.status.in_(["draft", "sent", "acknowledged", "partial"]),
                 PurchaseOrderLineModel.is_deleted.is_(False),

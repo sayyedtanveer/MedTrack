@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Iterable, List, Optional
 
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import and_, extract, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1017,53 +1017,56 @@ class FinanceService:
     async def get_cash_flow(self, tenant_id: uuid.UUID, months: int = 6) -> List[dict]:
         settings = await self.ensure_finance_setup(tenant_id)
         cutoff = date.today() - timedelta(days=months * 31)
+        year = extract("year", JournalEntryModel.entry_date)
+        month = extract("month", JournalEntryModel.entry_date)
         result = await self.session.execute(
             select(
-                JournalEntryModel.entry_date,
-                JournalLineModel.debit,
-                JournalLineModel.credit,
+                year.label("year"), month.label("month"),
+                func.sum(JournalLineModel.debit).label("cash_in"),
+                func.sum(JournalLineModel.credit).label("cash_out"),
             )
             .join(JournalLineModel, JournalLineModel.journal_entry_id == JournalEntryModel.id)
             .join(ChartOfAccountModel, ChartOfAccountModel.id == JournalLineModel.account_id)
             .where(
                 JournalEntryModel.tenant_id == tenant_id,
+                ChartOfAccountModel.tenant_id == tenant_id,
                 JournalEntryModel.entry_date >= cutoff,
                 ChartOfAccountModel.code == settings.bank_account_code,
             )
-            .order_by(JournalEntryModel.entry_date.asc())
+            .group_by(year, month)
+            .order_by(year, month)
         )
-        by_month: dict[str, dict[str, float]] = {}
-        for row in result:
-            month = row.entry_date.strftime("%Y-%m")
-            bucket = by_month.setdefault(month, {"month": month, "cash_in": 0.0, "cash_out": 0.0})
-            bucket["cash_in"] += _as_float(row.debit)
-            bucket["cash_out"] += _as_float(row.credit)
-        return list(by_month.values())
+        return [
+            {"month": f"{int(row.year):04d}-{int(row.month):02d}",
+             "cash_in": _as_float(row.cash_in), "cash_out": _as_float(row.cash_out)}
+            for row in result
+        ]
 
     async def get_revenue_by_month(self, tenant_id: uuid.UUID, months: int = 6) -> List[dict]:
         cutoff = date.today() - timedelta(days=months * 31)
+        year = extract("year", InvoiceModel.invoice_date)
+        month = extract("month", InvoiceModel.invoice_date)
         result = await self.session.execute(
             select(
-                InvoiceModel.invoice_date,
-                InvoiceModel.grand_total,
-                InvoiceModel.paid_amount,
-            ).where(
+                year.label("year"), month.label("month"),
+                func.count(InvoiceModel.id).label("invoice_count"),
+                func.sum(InvoiceModel.grand_total).label("revenue"),
+                func.sum(InvoiceModel.paid_amount).label("collected"),
+            )
+            .where(
                 InvoiceModel.tenant_id == tenant_id,
                 InvoiceModel.is_deleted == False,
                 InvoiceModel.invoice_date >= cutoff,
-            ).order_by(InvoiceModel.invoice_date.asc())
-        )
-        by_month: dict[str, dict[str, float | int | str]] = {}
-        for row in result:
-            month = row.invoice_date.strftime("%Y-%m")
-            bucket = by_month.setdefault(
-                month,
-                {"month": month, "invoice_count": 0, "revenue": 0.0, "collected": 0.0},
             )
-            bucket["invoice_count"] = int(bucket["invoice_count"]) + 1
-            bucket["revenue"] = float(bucket["revenue"]) + _as_float(row.grand_total)
-            bucket["collected"] = float(bucket["collected"]) + _as_float(row.paid_amount)
-        return list(by_month.values())
+            .group_by(year, month)
+            .order_by(year, month)
+        )
+        return [
+            {"month": f"{int(row.year):04d}-{int(row.month):02d}",
+             "invoice_count": int(row.invoice_count), "revenue": _as_float(row.revenue),
+             "collected": _as_float(row.collected)}
+            for row in result
+        ]
 
     async def get_ar_aging(self, tenant_id: uuid.UUID) -> list[dict]:
         today = date.today()

@@ -1,21 +1,24 @@
+import { lazy, Suspense } from "react"
 import type { RouteObject } from "react-router-dom"
 import ClientLayout from "./components/ClientLayout"
 import ClientProtectedRoute from "./components/ClientProtectedRoute"
-import ClientDashboard from "./pages/ClientDashboard"
-import ClientLogin from "./pages/ClientLogin"
-import ClientNewOrder from "./pages/ClientNewOrder"
-import CreditStatus from "./pages/CreditStatus"
-import InvoicesList from "./pages/InvoicesList"
-import OrderDetail from "./pages/OrderDetail"
-import OrdersList from "./pages/OrdersList"
-import Profile from "./pages/Profile"
-import Reorder from "./pages/Reorder"
-import Support from "./pages/Support"
+const ClientDashboard = lazy(() => import("./pages/ClientDashboard"))
+const ClientLogin = lazy(() => import("./pages/ClientLogin"))
+const ClientNewOrder = lazy(() => import("./pages/ClientNewOrder"))
+const CreditStatus = lazy(() => import("./pages/CreditStatus"))
+const InvoicesList = lazy(() => import("./pages/InvoicesList"))
+const OrderDetail = lazy(() => import("./pages/OrderDetail"))
+const OrdersList = lazy(() => import("./pages/OrdersList"))
+const Profile = lazy(() => import("./pages/Profile"))
+const Reorder = lazy(() => import("./pages/Reorder"))
+const Support = lazy(() => import("./pages/Support"))
+
+const PageLoading = () => <div className="p-8 flex items-center justify-center">Loading...</div>
 
 export const clientRoutes: RouteObject[] = [
   {
     path: "/client/login",
-    element: <ClientLogin />,
+    element: <Suspense fallback={<PageLoading />}><ClientLogin /></Suspense>,
   },
   {
     path: "/client",
@@ -24,15 +27,15 @@ export const clientRoutes: RouteObject[] = [
       {
         element: <ClientLayout />,
         children: [
-          { index: true, element: <ClientDashboard /> },
-          { path: "orders", element: <OrdersList /> },
-          { path: "orders/new", element: <ClientNewOrder /> },
-          { path: "orders/:id", element: <OrderDetail /> },
-          { path: "invoices", element: <InvoicesList /> },
-          { path: "reorder", element: <Reorder /> },
-          { path: "credit", element: <CreditStatus /> },
-          { path: "profile", element: <Profile /> },
-          { path: "support", element: <Support /> },
+          { index: true, element: <Suspense fallback={<PageLoading />}><ClientDashboard /></Suspense> },
+          { path: "orders", element: <Suspense fallback={<PageLoading />}><OrdersList /></Suspense> },
+          { path: "orders/new", element: <Suspense fallback={<PageLoading />}><ClientNewOrder /></Suspense> },
+          { path: "orders/:id", element: <Suspense fallback={<PageLoading />}><OrderDetail /></Suspense> },
+          { path: "invoices", element: <Suspense fallback={<PageLoading />}><InvoicesList /></Suspense> },
+          { path: "reorder", element: <Suspense fallback={<PageLoading />}><Reorder /></Suspense> },
+          { path: "credit", element: <Suspense fallback={<PageLoading />}><CreditStatus /></Suspense> },
+          { path: "profile", element: <Suspense fallback={<PageLoading />}><Profile /></Suspense> },
+          { path: "support", element: <Suspense fallback={<PageLoading />}><Support /></Suspense> },
         ],
       },
     ],

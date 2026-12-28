@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { mrpApi, MRPSuggestion, MRPRunResult, CreatedPO, MaterialRequest } from "../../../services/mrp.service"
+import { mrpApi, MRPSuggestion, MRPRunResult, CreatedPO, MaterialRequest, MRPSuggestionsPage } from "../../../services/mrp.service"
 
 // ── Exception helpers ─────────────────────────────────────────────────────── #
 type ExceptionType = "overdue" | "no_supplier" | "lead_time_risk"
@@ -238,6 +238,9 @@ function SuggestionRow({
 // ── Main page ─────────────────────────────────────────────────────────────── #
 export default function MRPDashboard() {
   const [suggestions, setSuggestions] = useState<MRPSuggestion[]>([])
+  const [page, setPage] = useState(1)
+  const [pageData, setPageData] = useState<MRPSuggestionsPage | null>(null)
+  const requestId = useRef(0)
   const [materialRequests, setMaterialRequests] = useState<MaterialRequest[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
@@ -251,16 +254,24 @@ export default function MRPDashboard() {
     setToast({ msg, type })
 
   const fetchSuggestions = useCallback(async () => {
+    const current = ++requestId.current
     setLoading(true)
     try {
-      const data = await mrpApi.getSuggestions()
-      setSuggestions(data)
+      const data = await mrpApi.getSuggestionsPage(page, statusFilter === "all" ? undefined : statusFilter)
+      if (current !== requestId.current) return
+      if (page > Math.max(1, Math.ceil(data.total / data.page_size))) {
+        setPage(Math.max(1, Math.ceil(data.total / data.page_size)))
+        return
+      }
+      setPageData(data)
+      setSuggestions(data.items)
+      setSelected(new Set())
     } catch {
-      showToast("Failed to load suggestions", "error")
+      if (current === requestId.current) showToast("Failed to load suggestions", "error")
     } finally {
-      setLoading(false)
+      if (current === requestId.current) setLoading(false)
     }
-  }, [])
+  }, [page, statusFilter])
 
   const fetchMaterialRequests = useCallback(async () => {
     try {
@@ -273,21 +284,15 @@ export default function MRPDashboard() {
 
   useEffect(() => {
     fetchSuggestions()
-    fetchMaterialRequests()
-  }, [fetchSuggestions, fetchMaterialRequests])
+    return () => { requestId.current++ }
+  }, [fetchSuggestions])
+  useEffect(() => { fetchMaterialRequests() }, [fetchMaterialRequests])
 
   // ── Filtering ──────────────────────────────────────────────────────────
-  const filtered =
-    statusFilter === "all"
-      ? suggestions
-      : suggestions.filter((s) => s.status === statusFilter)
+  const filtered = suggestions
 
-  // ── Exception summary counts ───────────────────────────────────────────
-  const exceptionCounts = {
-    overdue: suggestions.filter((s) => s.status === "pending" && getExceptions(s).includes("overdue")).length,
-    no_supplier: suggestions.filter((s) => s.status === "pending" && getExceptions(s).includes("no_supplier")).length,
-    lead_time_risk: suggestions.filter((s) => s.status === "pending" && getExceptions(s).includes("lead_time_risk")).length,
-  }
+  // Summary values cover the whole tenant, not just the visible page.
+  const exceptionCounts = pageData?.exceptions ?? { overdue: 0, no_supplier: 0, lead_time_risk: 0 }
   const totalExceptions = exceptionCounts.overdue + exceptionCounts.no_supplier + exceptionCounts.lead_time_risk
 
   // ── Selection ──────────────────────────────────────────────────────────
@@ -358,14 +363,8 @@ export default function MRPDashboard() {
   }
 
   // ── KPIs ───────────────────────────────────────────────────────────────
-  const kpis = {
-    total: suggestions.length,
-    pending: suggestions.filter((s) => s.status === "pending").length,
-    approved: suggestions.filter((s) => s.status === "approved").length,
-    rejected: suggestions.filter((s) => s.status === "rejected").length,
-    converted: suggestions.filter((s) => s.status === "converted").length,
-    totalNet: suggestions.reduce((a, b) => a + b.net_requirement, 0),
-  }
+  const kpis = pageData?.summary ?? { total: 0, pending: 0, approved: 0, rejected: 0, converted: 0, totalNet: 0 }
+  const totalPages = Math.max(1, Math.ceil((pageData?.total ?? 0) / (pageData?.page_size ?? 50)))
 
   return (
     <div className="mrp-page">
@@ -563,7 +562,8 @@ export default function MRPDashboard() {
             <button
               key={f}
               className={`mrp-filter-btn${statusFilter === f ? " mrp-filter-btn--active" : ""}`}
-              onClick={() => setStatusFilter(f)}
+              onClick={() => { setStatusFilter(f); setPage(1); setSelected(new Set()) }}
+              disabled={loading}
             >
               {f.charAt(0).toUpperCase() + f.slice(1)}
             </button>
@@ -577,7 +577,7 @@ export default function MRPDashboard() {
           )}
           <button
             className="mrp-btn mrp-btn--sm mrp-btn--approve"
-            disabled={!kpis.pending}
+            disabled={loading || selected.size === 0}
             onClick={handleBulkApprove}
           >
             ✓ Bulk Approve {selected.size > 0 ? `(${selected.size})` : "Selected"}
@@ -594,14 +594,14 @@ export default function MRPDashboard() {
 
       {/* ── Table ── */}
       <div className="mrp-table-wrap">
-        {loading && suggestions.length === 0 ? (
+        {loading ? (
           <div className="mrp-empty">
             <div className="mrp-spinner" />
             Running MRP calculation…
           </div>
         ) : filtered.length === 0 ? (
           <div className="mrp-empty">
-            {suggestions.length === 0
+            {kpis.total === 0
               ? "No suggestions yet. Click ▶ Run MRP to generate purchase suggestions."
               : "No suggestions match this filter."}
           </div>
@@ -613,7 +613,9 @@ export default function MRPDashboard() {
                   <input
                     type="checkbox"
                     checked={allSelected}
+                    aria-label="Select pending suggestions on this page"
                     onChange={toggleAll}
+                    disabled={loading}
                     style={{ accentColor: "#6366f1" }}
                   />
                 </th>
@@ -646,6 +648,13 @@ export default function MRPDashboard() {
         )}
       </div>
 
+      <div className="mrp-toolbar" style={{marginTop: 12}}>
+        <span style={{fontSize: 12, color: "#94a3b8"}}>Page {page} of {totalPages} · {pageData?.total ?? 0} matching suggestions</span>
+        <div style={{display: "flex", gap: 8}}>
+          <button className="mrp-btn mrp-btn--ghost" disabled={loading || page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button>
+          <button className="mrp-btn mrp-btn--ghost" disabled={loading || page >= totalPages} onClick={() => setPage(p => p + 1)}>Next</button>
+        </div>
+      </div>
       {/* ── Toast ── */}
       {toast && (
         <Toast msg={toast.msg} type={toast.type} onClose={() => setToast(null)} />

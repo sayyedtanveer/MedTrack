@@ -1,58 +1,61 @@
+import { lazy, Suspense } from "react"
 import { RouteObject } from "react-router-dom"
 import { ProtectedRoute } from "@/app/routes/ProtectedRoute"
-import ProcurementHubPage from "./pages/ProcurementHubPage"
-import SuppliersListPage from "./pages/SuppliersListPage"
-import PurchaseOrdersPage from "./pages/PurchaseOrdersPage"
-import PurchaseOrderDetailPage from "./pages/PurchaseOrderDetailPage"
-import GrnPage from "./pages/GrnPage"
-import QualityModulePage from "./pages/QualityModulePage"
-import MaterialRequestsPage from "./pages/MaterialRequestsPage"
-import SubcontractListPage from "./pages/SubcontractListPage"
-import SubcontractOrderDetailPage from "./pages/SubcontractOrderDetailPage"
-import SupplierPortalPage from "./pages/SupplierPortalPage"
-import SupplierPortalPoDetailPage from "./pages/SupplierPortalPoDetailPage"
-import SupplierPortalProfilePage from "./pages/SupplierPortalProfilePage"
-import SupplierPortalInvoicesPage from "./pages/SupplierPortalInvoicesPage"
-import SupplierPortalInvoiceCreatePage from "./pages/SupplierPortalInvoiceCreatePage"
-import SupplierPortalPaymentsPage from "./pages/SupplierPortalPaymentsPage"
-import SupplierPortalQuotationsPage from "./pages/SupplierPortalQuotationsPage"
-import SupplierPortalQuotationDetailPage from "./pages/SupplierPortalQuotationDetailPage"
-import SupplierPortalReceiptsPage from "./pages/SupplierPortalReceiptsPage"
-import RFQListPage from "./pages/RFQListPage"
-import RFQCreatePage from "./pages/RFQCreatePage"
-import RFQDetailPage from "./pages/RFQDetailPage"
-import SupplierPerformancePage from "./pages/SupplierPerformancePage"
-import ProcurementDashboardPage from "./pages/ProcurementDashboardPage"
-import { ProcurementPricingPage } from "./pages/ProcurementPricingPage"
-import CostApprovalDashboard from "./pages/CostApprovalDashboard"
+const ProcurementHubPage = lazy(() => import("./pages/ProcurementHubPage"))
+const SuppliersListPage = lazy(() => import("./pages/SuppliersListPage"))
+const PurchaseOrdersPage = lazy(() => import("./pages/PurchaseOrdersPage"))
+const PurchaseOrderDetailPage = lazy(() => import("./pages/PurchaseOrderDetailPage"))
+const GrnPage = lazy(() => import("./pages/GrnPage"))
+const QualityModulePage = lazy(() => import("./pages/QualityModulePage"))
+const MaterialRequestsPage = lazy(() => import("./pages/MaterialRequestsPage"))
+const SubcontractListPage = lazy(() => import("./pages/SubcontractListPage"))
+const SubcontractOrderDetailPage = lazy(() => import("./pages/SubcontractOrderDetailPage"))
+const SupplierPortalPage = lazy(() => import("./pages/SupplierPortalPage"))
+const SupplierPortalPoDetailPage = lazy(() => import("./pages/SupplierPortalPoDetailPage"))
+const SupplierPortalProfilePage = lazy(() => import("./pages/SupplierPortalProfilePage"))
+const SupplierPortalInvoicesPage = lazy(() => import("./pages/SupplierPortalInvoicesPage"))
+const SupplierPortalInvoiceCreatePage = lazy(() => import("./pages/SupplierPortalInvoiceCreatePage"))
+const SupplierPortalPaymentsPage = lazy(() => import("./pages/SupplierPortalPaymentsPage"))
+const SupplierPortalQuotationsPage = lazy(() => import("./pages/SupplierPortalQuotationsPage"))
+const SupplierPortalQuotationDetailPage = lazy(() => import("./pages/SupplierPortalQuotationDetailPage"))
+const SupplierPortalReceiptsPage = lazy(() => import("./pages/SupplierPortalReceiptsPage"))
+const RFQListPage = lazy(() => import("./pages/RFQListPage"))
+const RFQCreatePage = lazy(() => import("./pages/RFQCreatePage"))
+const RFQDetailPage = lazy(() => import("./pages/RFQDetailPage"))
+const SupplierPerformancePage = lazy(() => import("./pages/SupplierPerformancePage"))
+const ProcurementDashboardPage = lazy(() => import("./pages/ProcurementDashboardPage"))
+const ProcurementPricingPage = lazy(() => import("./pages/ProcurementPricingPage").then((module) => ({ default: module.ProcurementPricingPage })))
+const CostApprovalDashboard = lazy(() => import("./pages/CostApprovalDashboard"))
 
+
+const PageLoading = () => <div className="p-8 flex items-center justify-center">Loading...</div>
 
 export const procurementRoutes: RouteObject[] = [
-  { path: "procurement", element: <ProcurementDashboardPage /> },
-  { path: "procurement/dashboard", element: <ProcurementDashboardPage /> },
-  { path: "procurement/system-map", element: <ProcurementHubPage /> },
-  { path: "procurement/pricing", element: <ProcurementPricingPage /> },
-  { path: "procurement/cost-approvals", element: <CostApprovalDashboard /> },
-  { path: "procurement/suppliers", element: <SuppliersListPage /> },
-  { path: "procurement/purchase-orders", element: <PurchaseOrdersPage /> },
-  { path: "procurement/purchase-orders/:poId", element: <PurchaseOrderDetailPage /> },
-  { path: "procurement/grn", element: <GrnPage /> },
-  { path: "procurement/quality", element: <QualityModulePage /> },
-  { path: "procurement/mrp", element: <MaterialRequestsPage /> },
-  { path: "procurement/subcontract", element: <SubcontractListPage /> },
-  { path: "procurement/subcontract/:orderId", element: <SubcontractOrderDetailPage /> },
+  { path: "procurement", element: <Suspense fallback={<PageLoading />}><ProcurementDashboardPage /></Suspense> },
+  { path: "procurement/dashboard", element: <Suspense fallback={<PageLoading />}><ProcurementDashboardPage /></Suspense> },
+  { path: "procurement/system-map", element: <Suspense fallback={<PageLoading />}><ProcurementHubPage /></Suspense> },
+  { path: "procurement/pricing", element: <Suspense fallback={<PageLoading />}><ProcurementPricingPage /></Suspense> },
+  { path: "procurement/cost-approvals", element: <Suspense fallback={<PageLoading />}><CostApprovalDashboard /></Suspense> },
+  { path: "procurement/suppliers", element: <Suspense fallback={<PageLoading />}><SuppliersListPage /></Suspense> },
+  { path: "procurement/purchase-orders", element: <Suspense fallback={<PageLoading />}><PurchaseOrdersPage /></Suspense> },
+  { path: "procurement/purchase-orders/:poId", element: <Suspense fallback={<PageLoading />}><PurchaseOrderDetailPage /></Suspense> },
+  { path: "procurement/grn", element: <Suspense fallback={<PageLoading />}><GrnPage /></Suspense> },
+  { path: "procurement/quality", element: <Suspense fallback={<PageLoading />}><QualityModulePage /></Suspense> },
+  { path: "procurement/mrp", element: <Suspense fallback={<PageLoading />}><MaterialRequestsPage /></Suspense> },
+  { path: "procurement/subcontract", element: <Suspense fallback={<PageLoading />}><SubcontractListPage /></Suspense> },
+  { path: "procurement/subcontract/:orderId", element: <Suspense fallback={<PageLoading />}><SubcontractOrderDetailPage /></Suspense> },
   // ── RFQ ──────────────────────────────────────────────────────────────
-  { path: "procurement/rfq", element: <RFQListPage /> },
-  { path: "procurement/rfq/new", element: <RFQCreatePage /> },
-  { path: "procurement/rfq/:rfqId", element: <RFQDetailPage /> },
+  { path: "procurement/rfq", element: <Suspense fallback={<PageLoading />}><RFQListPage /></Suspense> },
+  { path: "procurement/rfq/new", element: <Suspense fallback={<PageLoading />}><RFQCreatePage /></Suspense> },
+  { path: "procurement/rfq/:rfqId", element: <Suspense fallback={<PageLoading />}><RFQDetailPage /></Suspense> },
   // ── Supplier performance ──────────────────────────────────────────────
-  { path: "procurement/supplier-performance", element: <SupplierPerformancePage /> },
+  { path: "procurement/supplier-performance", element: <Suspense fallback={<PageLoading />}><SupplierPerformancePage /></Suspense> },
   // ── Supplier portal ───────────────────────────────────────────────────
   {
     path: "supplier-portal",
     element: (
       <ProtectedRoute allowedRoles={["SUPPLIER"]}>
-        <SupplierPortalPage />
+        <Suspense fallback={<PageLoading />}><SupplierPortalPage /></Suspense>
       </ProtectedRoute>
     ),
   },
@@ -60,7 +63,7 @@ export const procurementRoutes: RouteObject[] = [
     path: "supplier-portal/po/:poId",
     element: (
       <ProtectedRoute allowedRoles={["SUPPLIER"]}>
-        <SupplierPortalPoDetailPage />
+        <Suspense fallback={<PageLoading />}><SupplierPortalPoDetailPage /></Suspense>
       </ProtectedRoute>
     ),
   },
@@ -68,7 +71,7 @@ export const procurementRoutes: RouteObject[] = [
     path: "supplier-portal/profile",
     element: (
       <ProtectedRoute allowedRoles={["SUPPLIER"]}>
-        <SupplierPortalProfilePage />
+        <Suspense fallback={<PageLoading />}><SupplierPortalProfilePage /></Suspense>
       </ProtectedRoute>
     ),
   },
@@ -76,7 +79,7 @@ export const procurementRoutes: RouteObject[] = [
     path: "supplier-portal/quotations",
     element: (
       <ProtectedRoute allowedRoles={["SUPPLIER"]}>
-        <SupplierPortalQuotationsPage />
+        <Suspense fallback={<PageLoading />}><SupplierPortalQuotationsPage /></Suspense>
       </ProtectedRoute>
     ),
   },
@@ -84,7 +87,7 @@ export const procurementRoutes: RouteObject[] = [
     path: "supplier-portal/quotations/:quotationId",
     element: (
       <ProtectedRoute allowedRoles={["SUPPLIER"]}>
-        <SupplierPortalQuotationDetailPage />
+        <Suspense fallback={<PageLoading />}><SupplierPortalQuotationDetailPage /></Suspense>
       </ProtectedRoute>
     ),
   },
@@ -92,7 +95,7 @@ export const procurementRoutes: RouteObject[] = [
     path: "supplier-portal/receipts",
     element: (
       <ProtectedRoute allowedRoles={["SUPPLIER"]}>
-        <SupplierPortalReceiptsPage />
+        <Suspense fallback={<PageLoading />}><SupplierPortalReceiptsPage /></Suspense>
       </ProtectedRoute>
     ),
   },
@@ -100,7 +103,7 @@ export const procurementRoutes: RouteObject[] = [
     path: "supplier-portal/invoices",
     element: (
       <ProtectedRoute allowedRoles={["SUPPLIER"]}>
-        <SupplierPortalInvoicesPage />
+        <Suspense fallback={<PageLoading />}><SupplierPortalInvoicesPage /></Suspense>
       </ProtectedRoute>
     ),
   },
@@ -108,7 +111,7 @@ export const procurementRoutes: RouteObject[] = [
     path: "supplier-portal/invoices/new",
     element: (
       <ProtectedRoute allowedRoles={["SUPPLIER"]}>
-        <SupplierPortalInvoiceCreatePage />
+        <Suspense fallback={<PageLoading />}><SupplierPortalInvoiceCreatePage /></Suspense>
       </ProtectedRoute>
     ),
   },
@@ -116,7 +119,7 @@ export const procurementRoutes: RouteObject[] = [
     path: "supplier-portal/payments",
     element: (
       <ProtectedRoute allowedRoles={["SUPPLIER"]}>
-        <SupplierPortalPaymentsPage />
+        <Suspense fallback={<PageLoading />}><SupplierPortalPaymentsPage /></Suspense>
       </ProtectedRoute>
     ),
   },

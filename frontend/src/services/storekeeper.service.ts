@@ -99,6 +99,7 @@ const BASE = '/storekeeper';
 
 export const storekeeperService = {
   getIssueQueue: () => apiClient.get<IssueQueueItem[]>(`${BASE}/issue-queue`),
+  getShortageCount: () => apiClient.get<{ count: number }>(`${BASE}/shortage-count`),
   getShortageQueue: () => apiClient.get<ShortageQueueItem[]>(`${BASE}/shortage-queue`),
   getPartiallyIssued: () => apiClient.get(`${BASE}/partially-issued-wo`),
   getPendingReservations: () => apiClient.get<PendingReservationItem[]>(`${BASE}/pending-reservations`),

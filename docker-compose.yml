@@ -41,6 +41,7 @@ services:
       - .:/app
       - uploads_data:/app/uploads
       - documents_data:/app/storage/documents
+      - error_logs_data:/app/storage/error-logs
     env_file:
       - .env
     environment:
@@ -59,3 +60,4 @@ volumes:
   redis_data:
   uploads_data:
   documents_data:
+  error_logs_data:

@@ -33,6 +33,12 @@ class InfrastructureBOMProvider(BOMProvider):
         """Get active BOM for a semi-finished material via variant-material relationship"""
         return await self._bom_repo.get_bom_for_material(tenant_id, material_id)
 
+    @staticmethod
+    def component_lookup_key(line: BOMLine) -> tuple:
+        # Resolution does not depend on quantity, scrap, or the parent line ID.
+        # Callers may reuse it for equivalent lines within ONE cost calculation.
+        return (line.tenant_id, line.material_id, line.variant_id, line.template_id, line.unit_id)
+
     async def resolve_component(self, tenant_id: uuid.UUID, line: BOMLine) -> ComponentResolution:
         info: Dict[str, Any] = {}
         verified_child: Optional[BillOfMaterial] = None
@@ -92,22 +98,17 @@ class InfrastructureCostProvider(CostProvider):
     async def get_material_cost(
         self, tenant_id: uuid.UUID, material_id: uuid.UUID
     ) -> Optional[Decimal]:
-        approved_revision_stmt = select(StandardCostRevisionModel.id).where(
+        approved_revision_exists = select(StandardCostRevisionModel.id).where(
             StandardCostRevisionModel.tenant_id == tenant_id,
             StandardCostRevisionModel.material_id == material_id,
             StandardCostRevisionModel.status == "APPROVED",
             StandardCostRevisionModel.is_deleted.is_(False),
-        ).limit(1)
-        approved_revision_id = (
-            await self._session.execute(approved_revision_stmt)
-        ).scalar_one_or_none()
-        if approved_revision_id is None:
-            return None
-
+        ).exists()
         stmt = select(MaterialModel.current_cost).where(
             MaterialModel.id == material_id,
             MaterialModel.tenant_id == tenant_id,
             MaterialModel.is_deleted.is_(False),
+            approved_revision_exists,
         )
         cost = (await self._session.execute(stmt)).scalar_one_or_none()
         return Decimal(str(cost)) if cost is not None else None

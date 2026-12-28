@@ -57,23 +57,22 @@ postgresql+asyncpg://user:password@host:5432/medtrack
 **Automatic Query Monitoring:**
 - Query count per request
 - SQL execution time
-- Connection checkout timing
-- N+1 detection (basic table extraction)
+- Connection checkout count (not pool wait duration)
+- Repeated table access warning (a hint, not proof of N+1)
 - Slow query logging (threshold: 100ms)
 
 ```python
 SLOW_QUERY_THRESHOLD_MS = 100
 
 # Queries exceeding threshold are logged to 'slow_queries' logger
-# with prefix "[PHASE 1.5] Action Required: Run EXPLAIN ANALYZE on the above query!"
+# with operation and table, without SQL parameters or raw SQL text.
+# Use EXPLAIN on a safe environment; EXPLAIN ANALYZE executes the query.
 ```
 
 **Context Variables for Request Timing:**
 ```python
-query_count_ctx         # Number of queries in request
-sql_time_ctx            # Total SQL execution time (ms)
-conn_checkout_time_ctx  # Connection pool checkout time (ms)
-query_tables_ctx        # List of tables queried
+database_metrics_ctx    # Request-scoped mutable RequestDatabaseMetrics
+# query_count, sql_time_ms, connection_checkouts, query_tables
 ```
 
 ---

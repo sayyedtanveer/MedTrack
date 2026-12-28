@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from typing import Optional
+from typing import Any, Optional
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -57,9 +58,34 @@ class ErrorLogRepository:
             logger.error(
                 "Failed to persist error log",
                 extra={
-                    "error": str(exc),
+                    "error_type": type(exc).__name__,
                     "trace_id": str(error_log.trace_id),
                     "status_code": error_log.status_code,
                 },
             )
             return None
+
+
+    async def replay_errors(self, payloads: list[dict[str, Any]]) -> None:
+        """Replay a committed spool batch idempotently, including after a crash."""
+        if not payloads:
+            return
+        rows = []
+        for payload in payloads:
+            values = dict(payload)
+            for field in ("id", "trace_id", "tenant_id", "user_id"):
+                if values.get(field):
+                    values[field] = uuid.UUID(str(values[field]))
+            values["timestamp"] = datetime.fromisoformat(values["timestamp"])
+            rows.append(values)
+        async with self._session_factory() as session:
+            dialect = session.get_bind().dialect.name
+            if dialect == "postgresql":
+                from sqlalchemy.dialects.postgresql import insert
+            elif dialect == "sqlite":
+                from sqlalchemy.dialects.sqlite import insert
+            else:
+                raise RuntimeError(f"Unsupported error replay database: {dialect}")
+            statement = insert(ErrorLogModel.__table__).on_conflict_do_nothing(index_elements=["id"])
+            await session.execute(statement, rows)
+            await session.commit()

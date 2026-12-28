@@ -16,14 +16,14 @@ async def test_raw_material_shortage_includes_quantity_and_scrap(available, shor
     session = Mock(execute=AsyncMock(return_value=Mock(all=Mock(return_value=[row]))))
     service = MaterialAvailabilityService(session)
     service._resolve_bom = AsyncMock(return_value=SimpleNamespace(id=bom))
-    service._inventory = Mock(get_available_stock=AsyncMock(return_value=Decimal(available)))
+    service._inventory = Mock(preview_available_stock=AsyncMock(return_value={material: Decimal(available)}))
     result = await service.check_material_availability(tenant_id=tenant, product_id=product, quantity=Decimal('10'), bom_id=bom)
     assert result['lines'][0]['required_quantity'] == Decimal('22')
     assert result['lines'][0]['shortage_quantity'] == Decimal(shortage)
     assert result['lines'][0]['status'] == status
     assert result['has_shortage'] is (Decimal(shortage) > 0)
     assert result['shortage_count'] == int(Decimal(shortage) > 0)
-    service._inventory.get_available_stock.assert_awaited_once_with(tenant_id=tenant, material_id=material)
+    service._inventory.preview_available_stock.assert_awaited_once_with(tenant_id=tenant, material_ids={material})
 
 
 @pytest.mark.asyncio
@@ -34,9 +34,9 @@ async def test_reserved_raw_stock_increases_preview_shortfall(located):
     row = (SimpleNamespace(quantity=Decimal('5'), scrap_percentage=0, unit_id=uuid4()), raw, None)
     service = MaterialAvailabilityService(Mock(execute=AsyncMock(return_value=Mock(all=Mock(return_value=[row])))))
     service._resolve_bom = AsyncMock(return_value=SimpleNamespace(id=bom))
-    service._inventory._lock_material = AsyncMock(return_value=raw)
-    service._inventory._has_stock_levels = AsyncMock(return_value=located)
-    service._inventory._sum_available_internal = AsyncMock(return_value=Decimal('10'))
+    # The inventory snapshot's own balance arithmetic is covered by real
+    # database tests; this verifies the preview consumes that balance.
+    service._inventory.preview_available_stock = AsyncMock(return_value={material: Decimal("2")})
     result = await service.check_material_availability(tenant_id=tenant, product_id=product, quantity=Decimal('1'), bom_id=bom)
     assert result['lines'][0]['available_quantity'] == 2
     assert result['lines'][0]['shortage_quantity'] == 3

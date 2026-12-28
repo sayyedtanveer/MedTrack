@@ -476,3 +476,44 @@ async def test_http_failed_posting_rolls_back_stock_and_operation(http_case):
         assert await session.get(SubcontractStockOperationModel, (case.tenant, case.order, "receive", key)) is None
     assert (await client.post(path, headers=headers(key), json=body)).status_code == 200
 
+
+
+@pytest.mark.asyncio
+async def test_subcontract_list_names_filtered_count_and_constant_queries(case):
+    from sqlalchemy import event
+
+    async with case.factory() as session:
+        supplier = (await session.get(SubcontractOrderModel, case.order)).supplier_id
+        different_supplier = uuid4()
+        session.add(SupplierModel(id=different_supplier, tenant_id=case.tenant, code="OTHER", name="Other"))
+        session.add(SubcontractOrderModel(
+            tenant_id=case.tenant, order_number="TEST-3", supplier_id=different_supplier,
+            product_id=case.output, product_type="material", quantity=D("1"), status="draft",
+        ))
+        await session.commit()
+
+    engine = case.factory.kw["bind"].sync_engine
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        result = await routes.list_subcontract_orders(
+            case.request, status=None, supplier_id=supplier, skip=0, limit=1, tenant_id=case.tenant,
+        )
+        assert result["total"] == 2
+        assert len(result["items"]) == 1
+        assert result["items"][0]["product_code"] == "SF"
+        assert result["items"][0]["product_name"] == "Output"
+        assert len(statements) == 2
+        statements.clear()
+        all_orders = await routes.list_subcontract_orders(
+            case.request, status="materials_issued", supplier_id=supplier, skip=0, limit=100, tenant_id=case.tenant,
+        )
+        assert len(all_orders["items"]) == all_orders["total"] == 2
+        assert len(statements) == 2
+    finally:
+        event.remove(engine, "before_cursor_execute", record)

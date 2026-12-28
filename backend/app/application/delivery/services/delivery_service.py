@@ -16,6 +16,7 @@ from typing import Dict, Any, List
 
 from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import raiseload
 
 from backend.app.infrastructure.persistence.models.delivery_model import DeliveryOrderModel
 from backend.app.infrastructure.persistence.models.sales_models import SalesOrderModel
@@ -55,184 +56,134 @@ class DeliveryService:
             "metrics": await self._get_delivery_metrics(tenant_id),
         }
     
+    _DISPATCH_STATUSES = ("READY_TO_SHIP", "PACKING")
+    # The canonical delivery service uses SHIPPED; the operational workspace
+    # also has legacy IN_TRANSIT shipments.
+    _TRANSIT_STATUSES = ("SHIPPED", "IN_TRANSIT")
+
+    @staticmethod
+    def _sales_order_join(tenant_id: uuid.UUID):
+        return and_(
+            SalesOrderModel.id == DeliveryOrderModel.sales_order_id,
+            SalesOrderModel.tenant_id == tenant_id,
+            SalesOrderModel.is_deleted.is_(False),
+        )
+
+    def _queue_query(self, tenant_id: uuid.UUID):
+        return (
+            select(
+                DeliveryOrderModel, SalesOrderModel.order_number,
+                SalesOrderModel.client_id, SalesOrderModel.priority,
+                SalesOrderModel.expected_delivery_date,
+            )
+            .select_from(DeliveryOrderModel)
+            .options(raiseload(DeliveryOrderModel.lines))
+            .outerjoin(SalesOrderModel, self._sales_order_join(tenant_id))
+            .where(
+                DeliveryOrderModel.tenant_id == tenant_id,
+                DeliveryOrderModel.is_deleted.is_(False),
+            )
+        )
+
+    @staticmethod
+    def _queue_item(delivery, order_number, client_id) -> dict:
+        return {
+            "delivery_order_id": str(delivery.id),
+            "delivery_number": delivery.delivery_number,
+            "sales_order_id": str(delivery.sales_order_id) if delivery.sales_order_id else None,
+            "sales_order_number": order_number,
+            "status": delivery.status,
+            "client_id": str(client_id) if client_id else None,
+        }
+
     async def _get_dispatch_queue(self, tenant_id: uuid.UUID) -> List[Dict[str, Any]]:
         """Get orders ready for dispatch."""
-        
-        # Get delivery orders ready to ship
-        stmt = select(DeliveryOrderModel).where(
-            and_(
-                DeliveryOrderModel.tenant_id == tenant_id,
-                DeliveryOrderModel.status.in_(["READY_TO_SHIP", "PACKING"]),
-                DeliveryOrderModel.is_deleted.is_(False),
-            )
-        ).order_by(DeliveryOrderModel.created_at.asc()).limit(20)
-        
-        result = await self.session.execute(stmt)
-        delivery_orders = result.scalars().all()
-        
-        # Get linked sales orders for additional context
-        queue_data = []
-        for do in delivery_orders:
-            sales_order = None
-            if do.sales_order_id:
-                so_stmt = select(SalesOrderModel).where(
-                    SalesOrderModel.id == do.sales_order_id,
-                    SalesOrderModel.is_deleted.is_(False),
-                )
-                so_result = await self.session.execute(so_stmt)
-                sales_order = so_result.scalar_one_or_none()
-            
-            queue_data.append({
-                "delivery_order_id": str(do.id),
-                "delivery_number": do.delivery_number,
-                "sales_order_id": str(do.sales_order_id) if do.sales_order_id else None,
-                "sales_order_number": sales_order.order_number if sales_order else None,
-                "status": do.status,
-                "client_id": str(do.client_id) if do.client_id else None,
-                "shipping_address": do.shipping_address,
-                "created_at": do.created_at.isoformat() if do.created_at else None,
-                "priority": do.priority if hasattr(do, 'priority') else "NORMAL",
-            })
-        
-        return queue_data
-    
+        stmt = (
+            self._queue_query(tenant_id)
+            .where(DeliveryOrderModel.status.in_(self._DISPATCH_STATUSES))
+            .order_by(DeliveryOrderModel.created_at.asc())
+            .limit(20)
+        )
+        rows = (await self.session.execute(stmt)).all()
+        return [
+            {
+                **self._queue_item(delivery, order_number, client_id),
+                # There is no order-specific shipping address on this model.
+                "shipping_address": None,
+                "created_at": delivery.created_at.isoformat() if delivery.created_at else None,
+                "priority": priority or "NORMAL",
+            }
+            for delivery, order_number, client_id, priority, _ in rows
+        ]
+
     async def _get_in_transit_queue(self, tenant_id: uuid.UUID) -> List[Dict[str, Any]]:
         """Get orders currently in transit."""
-        
-        stmt = select(DeliveryOrderModel).where(
-            and_(
-                DeliveryOrderModel.tenant_id == tenant_id,
-                DeliveryOrderModel.status == "IN_TRANSIT",
-                DeliveryOrderModel.is_deleted.is_(False),
-            )
-        ).order_by(DeliveryOrderModel.shipped_at.asc()).limit(20)
-        
-        result = await self.session.execute(stmt)
-        delivery_orders = result.scalars().all()
-        
-        queue_data = []
-        for do in delivery_orders:
-            sales_order = None
-            if do.sales_order_id:
-                so_stmt = select(SalesOrderModel).where(
-                    SalesOrderModel.id == do.sales_order_id,
-                    SalesOrderModel.is_deleted.is_(False),
-                )
-                so_result = await self.session.execute(so_stmt)
-                sales_order = so_result.scalar_one_or_none()
-            
-            queue_data.append({
-                "delivery_order_id": str(do.id),
-                "delivery_number": do.delivery_number,
-                "sales_order_id": str(do.sales_order_id) if do.sales_order_id else None,
-                "sales_order_number": sales_order.order_number if sales_order else None,
-                "status": do.status,
-                "client_id": str(do.client_id) if do.client_id else None,
-                "tracking_number": do.tracking_number,
-                "shipped_at": do.shipped_at.isoformat() if do.shipped_at else None,
-                "estimated_delivery": do.estimated_delivery.isoformat() if hasattr(do, 'estimated_delivery') and do.estimated_delivery else None,
-            })
-        
-        return queue_data
-    
+        stmt = (
+            self._queue_query(tenant_id)
+            .where(DeliveryOrderModel.status.in_(self._TRANSIT_STATUSES))
+            .order_by(DeliveryOrderModel.shipped_at.asc())
+            .limit(20)
+        )
+        rows = (await self.session.execute(stmt)).all()
+        return [
+            {
+                **self._queue_item(delivery, order_number, client_id),
+                "tracking_number": delivery.tracking_number,
+                "shipped_at": delivery.shipped_at.isoformat() if delivery.shipped_at else None,
+                "estimated_delivery": expected_delivery.isoformat() if expected_delivery else None,
+            }
+            for delivery, order_number, client_id, _, expected_delivery in rows
+        ]
+
     async def _get_completed_queue(self, tenant_id: uuid.UUID) -> List[Dict[str, Any]]:
         """Get recently completed deliveries (last 30 days)."""
-        
         since = datetime.now(timezone.utc) - timedelta(days=30)
-        
-        stmt = select(DeliveryOrderModel).where(
-            and_(
-                DeliveryOrderModel.tenant_id == tenant_id,
-                DeliveryOrderModel.status == "DELIVERED",
-                DeliveryOrderModel.delivery_date >= since,
-                DeliveryOrderModel.is_deleted.is_(False),
-            )
-        ).order_by(DeliveryOrderModel.delivery_date.desc()).limit(20)
-        
-        result = await self.session.execute(stmt)
-        delivery_orders = result.scalars().all()
-        
-        queue_data = []
-        for do in delivery_orders:
-            sales_order = None
-            if do.sales_order_id:
-                so_stmt = select(SalesOrderModel).where(
-                    SalesOrderModel.id == do.sales_order_id,
-                    SalesOrderModel.is_deleted.is_(False),
-                )
-                so_result = await self.session.execute(so_stmt)
-                sales_order = so_result.scalar_one_or_none()
-            
-            queue_data.append({
-                "delivery_order_id": str(do.id),
-                "delivery_number": do.delivery_number,
-                "sales_order_id": str(do.sales_order_id) if do.sales_order_id else None,
-                "sales_order_number": sales_order.order_number if sales_order else None,
-                "status": do.status,
-                "client_id": str(do.client_id) if do.client_id else None,
-                "delivery_date": do.delivery_date.isoformat() if do.delivery_date else None,
-            })
-        
-        return queue_data
-    
+        stmt = (
+            self._queue_query(tenant_id)
+            .where(DeliveryOrderModel.status == "DELIVERED", DeliveryOrderModel.delivered_at >= since)
+            .order_by(DeliveryOrderModel.delivered_at.desc())
+            .limit(20)
+        )
+        rows = (await self.session.execute(stmt)).all()
+        return [
+            {
+                **self._queue_item(delivery, order_number, client_id),
+                "delivery_date": delivery.delivered_at.isoformat() if delivery.delivered_at else None,
+            }
+            for delivery, order_number, client_id, _, _ in rows
+        ]
+
     async def _get_delivery_metrics(self, tenant_id: uuid.UUID) -> Dict[str, Any]:
-        """Get delivery performance metrics."""
-        
-        # Total deliveries this month
-        month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        
-        total_deliveries_stmt = select(func.count(DeliveryOrderModel.id)).where(
-            and_(
+        """Calculate all dashboard counts in one tenant-scoped SQL query."""
+        now = datetime.now(timezone.utc)
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        in_transit = DeliveryOrderModel.status.in_(self._TRANSIT_STATUSES)
+        stmt = (
+            select(
+                func.count(DeliveryOrderModel.id).filter(
+                    DeliveryOrderModel.status == "DELIVERED", DeliveryOrderModel.delivered_at >= month_start
+                ),
+                func.count(DeliveryOrderModel.id).filter(DeliveryOrderModel.status.in_(self._DISPATCH_STATUSES)),
+                func.count(DeliveryOrderModel.id).filter(in_transit),
+                func.count(DeliveryOrderModel.id).filter(
+                    in_transit, SalesOrderModel.expected_delivery_date < now.date()
+                ),
+            )
+            .select_from(DeliveryOrderModel)
+            .outerjoin(SalesOrderModel, self._sales_order_join(tenant_id))
+            .where(
                 DeliveryOrderModel.tenant_id == tenant_id,
-                DeliveryOrderModel.status == "DELIVERED",
-                DeliveryOrderModel.delivery_date >= month_start,
                 DeliveryOrderModel.is_deleted.is_(False),
             )
         )
-        
-        total_deliveries = (await self.session.execute(total_deliveries_stmt)).scalar() or 0
-        
-        # Pending dispatch
-        pending_dispatch_stmt = select(func.count(DeliveryOrderModel.id)).where(
-            and_(
-                DeliveryOrderModel.tenant_id == tenant_id,
-                DeliveryOrderModel.status.in_(["READY_TO_SHIP", "PACKING"]),
-                DeliveryOrderModel.is_deleted.is_(False),
-            )
-        )
-        
-        pending_dispatch = (await self.session.execute(pending_dispatch_stmt)).scalar() or 0
-        
-        # In transit
-        in_transit_stmt = select(func.count(DeliveryOrderModel.id)).where(
-            and_(
-                DeliveryOrderModel.tenant_id == tenant_id,
-                DeliveryOrderModel.status == "IN_TRANSIT",
-                DeliveryOrderModel.is_deleted.is_(False),
-            )
-        )
-        
-        in_transit = (await self.session.execute(in_transit_stmt)).scalar() or 0
-        
-        # Overdue deliveries
-        overdue_stmt = select(func.count(DeliveryOrderModel.id)).where(
-            and_(
-                DeliveryOrderModel.tenant_id == tenant_id,
-                DeliveryOrderModel.status == "IN_TRANSIT",
-                DeliveryOrderModel.estimated_delivery < datetime.now(timezone.utc).date(),
-                DeliveryOrderModel.is_deleted.is_(False),
-            )
-        )
-        
-        overdue = (await self.session.execute(overdue_stmt)).scalar() or 0
-        
+        total, pending, transit, overdue = (await self.session.execute(stmt)).one()
         return {
-            "total_deliveries_this_month": total_deliveries,
-            "pending_dispatch": pending_dispatch,
-            "in_transit": in_transit,
+            "total_deliveries_this_month": total,
+            "pending_dispatch": pending,
+            "in_transit": transit,
             "overdue_deliveries": overdue,
         }
-    
+
     async def dispatch_order(
         self,
         tenant_id: uuid.UUID,
@@ -321,8 +272,9 @@ class DeliveryService:
             raise ValueError(f"Cannot confirm delivery for order in {do.status} status")
         
         do.status = "DELIVERED"
-        do.delivery_date = datetime.now(timezone.utc)
-        do.remarks = delivery_notes
+        do.delivered_at = datetime.now(timezone.utc)
+        if delivery_notes:
+            do.notes = f"{do.notes}\n{delivery_notes}" if do.notes else delivery_notes
         do.updated_at = datetime.now(timezone.utc)
         
         # Update linked sales order to DELIVERED, then trigger auto-invoice (Gap #7)
@@ -350,6 +302,6 @@ class DeliveryService:
         return {
             "delivery_order_id": str(delivery_order_id),
             "status": do.status,
-            "delivery_date": do.delivery_date.isoformat(),
+            "delivery_date": do.delivered_at.isoformat(),
             "message": "Delivery confirmed successfully",
         }

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
+from datetime import datetime, timezone
 import traceback
 import uuid
 from typing import Optional, Any, Dict
@@ -13,12 +15,18 @@ from backend.app.infrastructure.context.request_context import get_request_conte
 from backend.app.infrastructure.logging.logger import get_logger
 from backend.app.infrastructure.logging.models import ErrorLogModel, ErrorCode
 from backend.app.infrastructure.logging.repository import ErrorLogRepository
+from backend.app.infrastructure.logging.error_queue import DurableErrorLogQueue
+from sqlalchemy.exc import SQLAlchemyError
 
 logger = get_logger(__name__)
 
 # Sensitive fields to filter from request body and query parameters
 SENSITIVE_BODY_FIELDS = {
     "password",
+    "admin_password",
+    "new_password",
+    "old_password",
+    "current_password",
     "confirm_password",
     "token",
     "access_token",
@@ -60,6 +68,7 @@ class ErrorLogger:
     def __init__(
         self,
         session_factory: async_sessionmaker[AsyncSession],
+        retry_queue: DurableErrorLogQueue | None = None,
     ) -> None:
         """
         Initialize error logger.
@@ -69,9 +78,11 @@ class ErrorLogger:
         """
         self._session_factory = session_factory
         self._repository = ErrorLogRepository(session_factory)
+        self._retry_queue = retry_queue
 
     async def log_error(
-        self, request: Request, exception: Exception, trace_id: str, *, http_status: int | None = None
+        self, request: Request, exception: Exception, trace_id: str, *, http_status: int | None = None,
+        read_request_body: bool = True,
     ) -> None:
         """
         Capture and persist an error to database.
@@ -101,7 +112,7 @@ class ErrorLogger:
 
             # Extract and filter request body
             request_body, request_body_truncated = await self._extract_request_body(
-                request
+                request, read_request_body=read_request_body
             )
 
             # Extract and filter query parameters
@@ -112,8 +123,12 @@ class ErrorLogger:
 
             # Extract context from ContextVars
             ctx = get_request_context()
-            tenant_id = uuid.UUID(ctx.tenant_id) if ctx.tenant_id else None
-            user_id = uuid.UUID(ctx.user_id) if ctx.user_id else None
+            # Middleware runs in nested tasks; use the verified JWT snapshot on
+            # shared request.state when ContextVars are not visible here.
+            payload = getattr(request.state, "jwt_payload", None)
+            payload = payload if isinstance(payload, dict) else {}
+            tenant_id = self._safe_uuid(payload.get("tid") or ctx.tenant_id)
+            user_id = self._safe_uuid(payload.get("sub") or ctx.user_id)
 
             # Determine status code and error code
             status_code, error_code = self._map_exception_to_status_and_code(exception)
@@ -136,7 +151,7 @@ class ErrorLogger:
             error_log = ErrorLogModel(
                 id=uuid.uuid4(),
                 trace_id=uuid.UUID(trace_id),
-                correlation_id=ctx.correlation_id,
+                correlation_id=(getattr(request.state, "correlation_id", None) or ctx.correlation_id or "")[:36] or None,
                 tenant_id=tenant_id,
                 user_id=user_id,
                 ip_address=ip_address,
@@ -145,7 +160,7 @@ class ErrorLogger:
                 status_code=status_code,
                 error_code=error_code.value,
                 error_type=type(exception).__name__,
-                error_message=str(exception)[:500],  # Limit to 500 chars
+                error_message=(type(exception).__name__ if isinstance(exception, SQLAlchemyError) else str(exception))[:500],
                 file_name=file_name,
                 line_number=line_number,
                 stack_trace=stack_trace,
@@ -153,14 +168,19 @@ class ErrorLogger:
                 request_body_truncated=request_body_truncated,
                 query_params=query_params,
                 headers=headers,
-                timestamp=None,  # Will use default (now)
+                timestamp=datetime.now(timezone.utc),
             )
 
-            # Save to database with async fallback
-            saved = await self._repository.save_error(error_log)
+            # Capture a detached payload before a failed SQL transaction can
+            # expire ORM attributes. Bound the DB attempt so an outage leaves
+            # time for the durable fallback inside the response background task.
+            payload = {column.key: getattr(error_log, column.key) for column in ErrorLogModel.__table__.columns}
+            try:
+                saved = await asyncio.wait_for(self._repository.save_error(error_log), timeout=2.0)
+            except asyncio.TimeoutError:
+                saved = None
             if not saved:
-                # DB write failed - queue for retry
-                await self._enqueue_error_log(error_log)
+                await self._enqueue_error_log(payload)
 
         except Exception as exc:
             # CRITICAL: Error logger itself must never crash
@@ -182,7 +202,15 @@ class ErrorLogger:
         where stack_trace is limited to 3-5 lines.
         """
         try:
-            tb = traceback.format_exc()
+            # The original exception is passed to a response background task;
+            # format_exc() would otherwise return NoneType: None.
+            if isinstance(exception, SQLAlchemyError):
+                # SQLAlchemy exception strings may include SQL parameters and
+                # credentials or business data. Keep frames and class only.
+                tb = "".join(traceback.format_list(traceback.extract_tb(exception.__traceback__)))
+                tb += type(exception).__name__
+            else:
+                tb = "".join(traceback.format_exception(type(exception), exception, exception.__traceback__))
             
             # Parse traceback to get file_name and line_number
             tb_lines = tb.split("\n")
@@ -216,7 +244,16 @@ class ErrorLogger:
             logger.error("Failed to extract traceback", extra={"error": str(exc)})
             return None, None, None
 
-    async def _extract_request_body(self, request: Request) -> tuple[Optional[str], bool]:
+    @staticmethod
+    def _safe_uuid(value: Any) -> uuid.UUID | None:
+        try:
+            return uuid.UUID(str(value)) if value else None
+        except (ValueError, TypeError, AttributeError):
+            return None
+
+    async def _extract_request_body(
+        self, request: Request, *, read_request_body: bool = True
+    ) -> tuple[Optional[str], bool]:
         """
         Extract request body from POST/PUT/PATCH requests.
         
@@ -231,7 +268,16 @@ class ErrorLogger:
 
             # Read body (can only be read once)
             try:
-                body = await request.body()
+                # The outer request stream may have been consumed by FastAPI.
+                # Never wait on it after sending a response. Only use cached bytes.
+                if read_request_body:
+                    body = await request.body()
+                else:
+                    if getattr(request.state, "error_log_body_truncated", False):
+                        return "[request body omitted: exceeds logging limit]", True
+                    body = getattr(request.state, "error_log_body", None)
+                    if body is None:
+                        body = getattr(request, "_body", None)
             except Exception as exc:
                 # If some middleware/handler already consumed the stream,
                 # do not treat it as an error here.
@@ -242,26 +288,22 @@ class ErrorLogger:
             if not body:
                 return None, False
 
-            # Convert to string
-            body_str = body.decode("utf-8", errors="ignore")
-            
-            # Check size
-            body_bytes = body_str.encode("utf-8")
-            if len(body_bytes) > MAX_REQUEST_BODY_SIZE:
-                # Truncate to 5KB
-                body_str = body_str[:MAX_REQUEST_BODY_SIZE]
-                truncated = True
-            else:
-                truncated = False
+            # Do not truncate raw JSON before redaction: that can expose a
+            # password when the truncated document is no longer valid JSON.
+            if len(body) > MAX_REQUEST_BODY_SIZE:
+                return "[request body omitted: exceeds logging limit]", True
 
             # Try to parse and filter if JSON
             try:
-                body_dict = json.loads(body_str)
+                body_dict = json.loads(body)
                 filtered = self._filter_sensitive_fields(body_dict)
-                return json.dumps(filtered, default=str), truncated
-            except json.JSONDecodeError:
-                # Not JSON, return as-is (but still apply truncation)
-                return body_str, truncated
+                result = json.dumps(filtered, default=str)
+                if len(result.encode("utf-8")) > MAX_REQUEST_BODY_SIZE:
+                    return "[request body omitted: exceeds logging limit]", True
+                return result, False
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                # Non-JSON bodies may contain credentials or uploaded files.
+                return None, False
 
         except Exception as exc:
             logger.error("Failed to extract request body", extra={"error": str(exc)})
@@ -353,7 +395,7 @@ class ErrorLogger:
         Supports common exception types:
         - ValueError → 400 (VALIDATION_ERROR) unless auth-related
         - KeyError → 400 (VALIDATION_ERROR) unless auth-related
-        - AttributeError → 400 (VALIDATION_ERROR) unless auth-related
+        - AttributeError → 500 (INTERNAL_ERROR)
         - PermissionError → 403 (FORBIDDEN)
         - FileNotFoundError → 404 (NOT_FOUND)
         - HTTPException with status_code → use that status code
@@ -378,6 +420,10 @@ class ErrorLogger:
             else:
                 return status_code, ErrorCode.INTERNAL_ERROR
 
+        # A missing Python attribute is an implementation bug, not bad input.
+        if isinstance(exception, AttributeError):
+            return 500, ErrorCode.INTERNAL_ERROR
+
         # Check exception type and message
         exc_type = type(exception).__name__
         exc_msg = str(exception).lower()
@@ -394,8 +440,6 @@ class ErrorLogger:
             return 400, ErrorCode.VALIDATION_ERROR
         elif isinstance(exception, KeyError):
             return 400, ErrorCode.VALIDATION_ERROR
-        elif isinstance(exception, AttributeError):
-            return 400, ErrorCode.VALIDATION_ERROR
         elif isinstance(exception, PermissionError):
             return 403, ErrorCode.FORBIDDEN
         elif isinstance(exception, FileNotFoundError):
@@ -404,32 +448,35 @@ class ErrorLogger:
         # Default: unhandled exception
         return 500, ErrorCode.INTERNAL_ERROR
 
-    async def _enqueue_error_log(self, error_log: ErrorLogModel) -> None:
-        """
-        Queue error log for background retry when DB save fails.
-        
-        This is called when the repository.save_error() returns None.
-        Can integrate with background task system or in-memory queue.
-        
-        For now, just log the fallback event.
-        Future: integrate with error_queue.py background task.
-        """
+    async def _enqueue_error_log(self, payload: dict[str, Any]) -> None:
+        """Fallback to the configured durable local spool."""
         try:
-            logger.warning(
-                "Error log queued for retry",
-                extra={
-                    "trace_id": str(error_log.trace_id),
-                    "status_code": error_log.status_code,
-                    "error_code": error_log.error_code,
-                },
-            )
-            # TODO: Integrate with ErrorLogQueue when available
-            # await error_queue.enqueue(error_log)
+            queued = self._retry_queue is not None and await self._retry_queue.enqueue(payload)
+            if not queued:
+                logger.warning("Error log could not be persisted or queued",
+                               extra={"trace_id": str(payload["trace_id"])})
         except Exception as exc:
-            logger.error(
-                "Failed to queue error log",
-                extra={
-                    "error": str(exc),
-                    "trace_id": str(error_log.trace_id),
-                },
-            )
+            logger.error("Error spool write failed", extra={"trace_id": str(payload["trace_id"]),
+                                                          "error_type": type(exc).__name__})
+
+    async def replay_pending_errors(self) -> int:
+        if self._retry_queue is None:
+            return 0
+        payloads = await self._retry_queue.peek()
+        if not payloads:
+            return 0
+        await asyncio.wait_for(self._repository.replay_errors(payloads), timeout=5.0)
+        await self._retry_queue.acknowledge([str(payload["id"]) for payload in payloads])
+        return len(payloads)
+
+    async def run_retry_worker(self) -> None:
+        """Retry failed persistence in bounded batches, backing off on outages."""
+        delay = 5.0
+        while True:
+            try:
+                count = await self.replay_pending_errors()
+                delay = 0.25 if count else 5.0
+            except Exception as exc:
+                logger.warning("Error log replay unavailable", extra={"error_type": type(exc).__name__})
+                delay = min(max(delay * 2, 5.0), 60.0)
+            await asyncio.sleep(delay)

@@ -1,5 +1,6 @@
 """Workspace authentication on an isolated database through the HTTP routes."""
 import re
+import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
@@ -7,7 +8,7 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
@@ -66,7 +67,8 @@ async def workspace_auth(monkeypatch):
         task_service=Mock(), event_dispatcher=AsyncMock(),
     )
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
-        yield SimpleNamespace(client=client, first=first, second=second, jwt=jwt, mail=mail, factory=factory)
+        yield SimpleNamespace(client=client, first=first, second=second, jwt=jwt, mail=mail,
+                              factory=factory, engine=engine, hasher=app.state.container.password_hasher)
     await engine.dispose()
 
 
@@ -83,6 +85,46 @@ async def test_unique_login_normalizes_email_and_uses_membership_for_jwt(workspa
     assert case.jwt.decode_token(response.json()["access_token"])["tid"] == str(case.first)
     assert (await sign_in(case, "solo@example.com", "Deleted1")).status_code == 401
     assert (await sign_in(case, "inactive@example.com", "Inactive1")).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_login_avoids_duplicate_user_queries_and_preserves_portal_claims(workspace_auth):
+    case = workspace_auth
+    supplier_id, client_id = uuid4(), uuid4()
+    async with case.factory() as session:
+        session.add_all([
+            UserModel(tenant_id=case.first, email="supplier@example.com", first_name="Supplier", last_name="User",
+                      role="supplier", hashed_password="Supplier1", supplier_id=supplier_id),
+            UserModel(tenant_id=case.first, email="client@example.com", first_name="Client", last_name="User",
+                      role="client", hashed_password="Client1", client_id=client_id),
+        ])
+        await session.commit()
+    event_loop_thread = threading.get_ident()
+    verification_threads = []
+
+    def verify(supplied, stored):
+        verification_threads.append(threading.get_ident())
+        return supplied == stored
+
+    case.hasher.verify = verify
+    statements = []
+
+    @event.listens_for(case.engine.sync_engine, "before_cursor_execute")
+    def count(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            statements.append(statement)
+
+    for email, password, claim, expected_id in [
+        ("supplier@example.com", "Supplier1", "sid", supplier_id),
+        ("client@example.com", "Client1", "cid", client_id),
+    ]:
+        statements.clear()
+        response = await sign_in(case, email, password, tenant_id=str(case.first))
+        assert response.status_code == 200
+        assert case.jwt.decode_token(response.json()["access_token"])[claim] == str(expected_id)
+        assert len(statements) == 2  # user + tenant, no duplicate portal lookup
+    assert len(verification_threads) == 2
+    assert all(thread != event_loop_thread for thread in verification_threads)
 
 
 @pytest.mark.asyncio

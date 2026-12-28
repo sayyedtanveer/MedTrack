@@ -476,17 +476,12 @@ async def preview_supplier_import(
     async with container.session_factory() as session:
         service = SupplierImportService(session, tenant_id, user_id)
         content = await file.read()
-        session_id = await service.parse_and_store_preview(content)
-        
-        from backend.app.infrastructure.persistence.models.import_models import ImportSessionModel
-        import_session = await session.get(ImportSessionModel, session_id)
-        
-        return {
-            "session_id": str(session_id),
-            "total_rows": import_session.total_rows,
-            "valid_rows": import_session.valid_rows,
-            "error_rows": import_session.error_rows,
-        }
+        try:
+            session_id = await service.parse_and_store_preview(content)
+            return await service.preview_result(session_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @router.post("/suppliers/import/confirm", dependencies=[Depends(require_permission("procurement:write"))])
 async def confirm_supplier_import(
@@ -501,10 +496,14 @@ async def confirm_supplier_import(
     async with container.session_factory() as session:
         service = SupplierImportService(session, tenant_id, user_id)
         try:
-            await service.execute_import(session_id, duplicate_strategy)
-            return {"status": "success"}
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            return await service.execute_import(session_id, duplicate_strategy)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            await session.rollback()
+            # Do not disclose SQL statements, database internals or unrelated records.
+            raise HTTPException(status_code=500, detail="Import could not be completed. No changes were committed; please retry.") from exc
+
 
 @router.get("/suppliers/import/{session_id}/errors", dependencies=[Depends(require_permission("procurement:write"))])
 async def download_supplier_import_errors(
@@ -2613,8 +2612,24 @@ async def list_subcontract_orders(
     container = get_container(request)
     async with container.session_factory() as session:
         query = (
-            select(SubcontractOrderModel, SupplierModel.name.label("supplier_name"), SupplierModel.code.label("supplier_code"))
-            .join(SupplierModel, SubcontractOrderModel.supplier_id == SupplierModel.id)
+            select(
+                SubcontractOrderModel,
+                SupplierModel.name.label("supplier_name"),
+                SupplierModel.code.label("supplier_code"),
+                MaterialModel.code.label("product_code"),
+                MaterialModel.name.label("product_name"),
+            )
+            .select_from(SubcontractOrderModel)
+            .join(SupplierModel, and_(
+                SubcontractOrderModel.supplier_id == SupplierModel.id,
+                SupplierModel.tenant_id == tenant_id,
+            ))
+            .outerjoin(MaterialModel, and_(
+                SubcontractOrderModel.product_type == "material",
+                SubcontractOrderModel.product_id == MaterialModel.id,
+                MaterialModel.tenant_id == tenant_id,
+                MaterialModel.is_deleted.is_(False),
+            ))
             .where(
                 SubcontractOrderModel.tenant_id == tenant_id,
                 SubcontractOrderModel.is_deleted.is_(False),
@@ -2624,47 +2639,24 @@ async def list_subcontract_orders(
             query = query.where(SubcontractOrderModel.status == status)
         if supplier_id:
             query = query.where(SubcontractOrderModel.supplier_id == supplier_id)
-        
+
         count_stmt = select(func.count()).select_from(
-            select(SubcontractOrderModel).where(
-                SubcontractOrderModel.tenant_id == tenant_id,
-                SubcontractOrderModel.is_deleted.is_(False),
-            ).subquery()
+            query.with_only_columns(SubcontractOrderModel.id).subquery()
         )
-        if status:
-            count_stmt = select(func.count()).select_from(
-                select(SubcontractOrderModel).where(
-                    SubcontractOrderModel.tenant_id == tenant_id,
-                    SubcontractOrderModel.is_deleted.is_(False),
-                    SubcontractOrderModel.status == status,
-                ).subquery()
-            )
-        
         total = (await session.execute(count_stmt)).scalar_one()
-        query = query.order_by(SubcontractOrderModel.created_at.desc()).offset(skip).limit(limit)
+        query = query.order_by(SubcontractOrderModel.created_at.desc(), SubcontractOrderModel.id).offset(skip).limit(limit)
         rows = (await session.execute(query)).all()
-    
-    # Fetch product names for materials
+
     items = []
-    for row in rows:
-        order, supplier_name, supplier_code = row
+    for order, supplier_name, supplier_code, product_code, product_name in rows:
         item_dict = _sco_to_dict(order)
         item_dict["supplier_name"] = supplier_name
         item_dict["supplier_code"] = supplier_code
-        
-        # Try to get product/material name
-        try:
-            async with container.session_factory() as session:
-                if order.product_type == "material":
-                    mat = await session.get(MaterialModel, uuid.UUID(order.product_id))
-                    if mat:
-                        item_dict["product_code"] = mat.code
-                        item_dict["product_name"] = mat.name
-        except:
-            pass  # Non-fatal
-        
+        if product_code is not None:
+            item_dict["product_code"] = product_code
+            item_dict["product_name"] = product_name
         items.append(item_dict)
-    
+
     return {
         "total": total,
         "skip": skip,

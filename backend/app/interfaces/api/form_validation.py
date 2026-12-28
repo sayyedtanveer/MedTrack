@@ -1,12 +1,12 @@
 """Reject blank required fields before processing JSON form submissions."""
 
-from typing import get_args, get_origin
+from typing import Any, get_args, get_origin
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel
 
 
-def check_fields(model, data, path=""):
+def check_fields(model: Any, data: Any, path: str = "") -> None:
     if isinstance(data, list) and get_origin(model) is list:
         for index, item in enumerate(data):
             check_fields(get_args(model)[0], item, f"{path}[{index + 1}].")
@@ -28,11 +28,13 @@ def check_fields(model, data, path=""):
             check_fields(field.annotation, value, f"{path}{key}.")
 
 
-async def validate_form(request: Request):
+async def validate_form(request: Request) -> None:
     if request.method not in {"POST", "PUT", "PATCH"}:
         return
     body = getattr(request.scope.get("route"), "body_field", None)
     if body is None or "application/json" not in request.headers.get("content-type", "").lower():
         return
     if await request.body():
-        check_fields(body.type_, await request.json())
+        # FastAPI's Pydantic v2 ModelField no longer exposes `type_` in
+        # newer releases. FieldInfo.annotation works across v2 releases.
+        check_fields(body.field_info.annotation, await request.json())

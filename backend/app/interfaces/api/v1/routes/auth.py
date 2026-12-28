@@ -4,6 +4,7 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from backend.app.domain.shared.exceptions.domain_exception import DomainException
 from backend.app.domain.tenant.value_objects.email import Email
@@ -137,7 +138,11 @@ async def login(body: LoginRequest, request: Request):
                 tenant_id = workspaces[0]
             elif workspaces:
                 password_hashes = await user_repo.get_active_workspace_password_hashes(email)
-                if any(container.password_hasher.verify(body.password, hashed) for hashed in password_hashes):
+                # bcrypt is CPU-intensive. Verify off the event loop so other
+                # requests can proceed while workspace credentials are checked.
+                if await run_in_threadpool(
+                    lambda: any(container.password_hasher.verify(body.password, hashed) for hashed in password_hashes)
+                ):
                     raise HTTPException(
                         status_code=401,
                         detail={

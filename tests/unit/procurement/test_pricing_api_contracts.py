@@ -24,7 +24,15 @@ from backend.app.interfaces.api.v1.dependencies import permissions
 def test_pricing_routes_mount_once_under_api_v1() -> None:
     app = FastAPI()
     app.include_router(api_v1_router, prefix="/api/v1")
-    paths = {route.path for route in app.routes}
+    # Recent FastAPI versions retain included routers rather than flattening
+    # APIRoute objects into app.routes. Inspect their effective route contexts.
+    routes = []
+    for route in app.routes:
+        if hasattr(route, "effective_route_contexts"):
+            routes.extend(route.effective_route_contexts())
+        elif hasattr(route, "path"):
+            routes.append(route)
+    paths = {route.path for route in routes}
 
     assert "/api/v1/procurement/pricing/supplier-price-agreements" in paths
     assert "/api/v1/procurement/pricing/cost-revisions" in paths
@@ -32,7 +40,7 @@ def test_pricing_routes_mount_once_under_api_v1() -> None:
 
     pricing_routes = [
         route
-        for route in app.routes
+        for route in routes
         if route.path.startswith("/api/v1/procurement/pricing/")
     ]
     assert pricing_routes

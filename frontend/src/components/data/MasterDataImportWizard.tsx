@@ -1,6 +1,6 @@
 import { useState, useRef } from "react"
 import { Upload, Download, AlertCircle, CheckCircle, FileX, ArrowRight, ArrowLeft, RefreshCw } from "lucide-react"
-import { apiClient } from "@/services/api-client"
+import { apiClient, extractErrorMessage } from "@/services/api-client"
 import { Button } from "@/components/ui/button"
 
 interface MasterDataImportWizardProps {
@@ -10,11 +10,79 @@ interface MasterDataImportWizardProps {
   onCancel?: () => void
 }
 
+interface RowIssue {
+  row_number: number
+  code: string
+  name: string
+  errors: { column: string; value: string; error: string; kind?: "failed" | "skipped" }[]
+}
+
 interface PreviewStats {
   session_id: string
   total_rows: number
   valid_rows: number
   error_rows: number
+  issues: RowIssue[]
+}
+
+interface ImportResult {
+  status: "success" | "blocked"
+  total_rows: number
+  inserted: number
+  updated: number
+  skipped: number
+  failed: number
+  not_imported: number
+  issues: RowIssue[]
+}
+
+function ImportIssues({ issues }: { issues: RowIssue[] }) {
+  const [page, setPage] = useState(0)
+  const pageSize = 15
+  const lastPage = Math.max(0, Math.ceil(issues.length / pageSize) - 1)
+  const currentPage = Math.min(page, lastPage)
+  if (!issues.length) return null
+  return (
+    <section className="space-y-3" aria-label="Row-level import issues">
+      <h4 className="font-semibold text-slate-800">Rows requiring attention ({issues.length})</h4>
+      <div className="overflow-x-auto rounded-md border">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-100 text-slate-700">
+            <tr><th className="p-2">Excel row</th><th className="p-2">Record</th><th className="p-2">Status</th><th className="p-2">Reason</th></tr>
+          </thead>
+          <tbody>
+            {issues.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map(row => (
+              <tr key={row.row_number} className="border-t align-top">
+                <td className="p-2 font-medium">{row.row_number}</td>
+                <td className="p-2 break-words min-w-[95px]">
+                  <div>{row.code || "No code"}</div>
+                  <div className="text-xs text-slate-500">{row.name || "No name"}</div>
+                </td>
+                <td className="p-2">
+                  {row.errors.every(e => e.kind === "skipped")
+                    ? <span className="text-amber-700">Skipped</span>
+                    : <span className="text-red-700">Failed</span>}
+                </td>
+                <td className="p-2 break-words min-w-[150px]">
+                  <ul className="space-y-2">
+                    {row.errors.map((e, index) => <li key={index}>
+                      <span className="font-medium">{e.column}: </span>{e.error}
+                      {e.value && <div className="text-xs text-slate-500">Value: {e.value}</div>}
+                    </li>)}
+                  </ul>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {lastPage > 0 && <div className="flex items-center justify-between text-sm">
+        <Button size="sm" variant="outline" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+        <span>Page {currentPage + 1} of {lastPage + 1}</span>
+        <Button size="sm" variant="outline" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}>Next</Button>
+      </div>}
+    </section>
+  )
 }
 
 type Step = "upload" | "preview" | "complete"
@@ -24,6 +92,7 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
   const [file, setFile] = useState<File | null>(null)
   const [isUploading, setIsUploading] = useState(false)
   const [previewStats, setPreviewStats] = useState<PreviewStats | null>(null)
+  const [result, setResult] = useState<ImportResult | null>(null)
   const [duplicateStrategy, setDuplicateStrategy] = useState<"SKIP" | "UPDATE" | "FAIL_IMPORT">("SKIP")
   const [isConfirming, setIsConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -43,7 +112,7 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
       link.click()
       link.remove()
     } catch (err: any) {
-      setError(err.message || "Failed to download template")
+      setError(extractErrorMessage(err, "Failed to download template"))
     }
   }
 
@@ -66,9 +135,10 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
       const response = await apiClient.post(`${apiPrefix}/import/preview`, formData)
       
       setPreviewStats(response.data)
+      setResult(null)
       setStep("preview")
     } catch (err: any) {
-      setError(err.message || "Failed to upload file")
+      setError(extractErrorMessage(err, "Failed to upload file"))
     } finally {
       setIsUploading(false)
     }
@@ -84,11 +154,15 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
       formData.append("session_id", previewStats.session_id)
       formData.append("duplicate_strategy", duplicateStrategy)
 
-      await apiClient.post(`${apiPrefix}/import/confirm`, formData)
-      
+      const response = await apiClient.post<ImportResult>(`${apiPrefix}/import/confirm`, formData)
+      setResult(response.data)
+      if (response.data.status === "blocked") {
+        setError("Duplicate codes found. No records imported. Choose a different duplicate strategy or correct the file.")
+        return
+      }
       setStep("complete")
     } catch (err: any) {
-      setError(err.message || "Failed to import data")
+      setError(extractErrorMessage(err, "Failed to import data"))
     } finally {
       setIsConfirming(false)
     }
@@ -109,7 +183,7 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
       link.click()
       link.remove()
     } catch (err: any) {
-      setError(err.message || "Failed to download errors")
+      setError(extractErrorMessage(err, "Failed to download errors"))
     }
   }
 
@@ -148,7 +222,7 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
             
             <input
               type="file"
-              accept=".xlsx,.xls"
+              accept=".xlsx"
               className="hidden"
               ref={fileInputRef}
               onChange={handleFileChange}
@@ -205,7 +279,7 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
             <div className="p-4 bg-amber-50 border border-amber-200 rounded-md flex items-start gap-4">
               <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
               <div>
-                <h4 className="font-semibold text-amber-800">Fix Errors Before Importing</h4>
+                <h4 className="font-semibold text-amber-800">Some rows will be skipped</h4>
                 <p className="text-sm text-amber-700 mt-1 mb-3">
                   {previewStats.error_rows} rows have validation errors and will be skipped. Download the error report to see what went wrong.
                 </p>
@@ -217,6 +291,7 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
             </div>
           )}
 
+          <ImportIssues key={result?.status ?? "preview"} issues={result?.status === "blocked" ? result.issues : (previewStats.issues ?? [])} />
           <div className="space-y-3">
             <label className="block text-sm font-semibold text-slate-700">Duplicate Handling Strategy</label>
             <div className="space-y-2">
@@ -231,7 +306,7 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
                 />
                 <div>
                   <div className="font-medium text-slate-800">Skip Duplicates (Recommended)</div>
-                  <div className="text-sm text-slate-500">Ignore rows where code already exists.</div>
+                  <div className="text-sm text-slate-500">Import valid rows; skip codes already in the system or repeated in this file.</div>
                 </div>
               </label>
               
@@ -246,7 +321,7 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
                 />
                 <div>
                   <div className="font-medium text-slate-800">Update Existing</div>
-                  <div className="text-sm text-slate-500">Overwrite existing records with new data.</div>
+                  <div className="text-sm text-slate-500">Update active records by code; repeated codes use the last valid row.</div>
                 </div>
               </label>
               
@@ -268,7 +343,7 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
           </div>
 
           <div className="flex justify-between pt-4 border-t">
-            <Button variant="ghost" onClick={() => setStep("upload")} className="gap-2">
+            <Button variant="ghost" disabled={isConfirming} onClick={() => { setResult(null); setError(null); setStep("upload") }} className="gap-2">
               <ArrowLeft className="w-4 h-4" />
               Back
             </Button>
@@ -285,20 +360,35 @@ export function MasterDataImportWizard({ moduleName, apiPrefix, onComplete, onCa
       )}
 
       {/* Step 3: Complete */}
-      {step === "complete" && (
-        <div className="text-center py-8 space-y-6">
-          <div className="mx-auto w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center">
-            <CheckCircle className="w-8 h-8 text-emerald-600" />
+      {step === "complete" && result && (
+        <div className="space-y-6">
+          <div className="text-center">
+            {result.failed || result.skipped ? <AlertCircle className="w-10 h-10 mx-auto mb-3 text-amber-600" /> : <CheckCircle className="w-10 h-10 mx-auto mb-3 text-emerald-600" />}
+            <h3 className="text-2xl font-bold text-slate-800">
+              {result.inserted + result.updated === 0 ? "No records imported" : result.failed || result.skipped ? "Import completed with issues" : "Import successful"}
+            </h3>
+            <p className="text-sm text-slate-600 mt-2">Processed {result.total_rows} Excel rows. Successfully saved records are retained.</p>
           </div>
-          <div>
-            <h3 className="text-2xl font-bold text-slate-800">Import Successful</h3>
-            <p className="text-slate-600 mt-2">
-              The data has been successfully imported into the system.
-            </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            {[
+              ["Inserted", result.inserted, "text-emerald-700 bg-emerald-50"],
+              ["Updated", result.updated, "text-blue-700 bg-blue-50"],
+              ["Skipped", result.skipped, "text-amber-700 bg-amber-50"],
+              ["Failed", result.failed, "text-red-700 bg-red-50"],
+            ].map(([label, count, style]) => <div key={String(label)} className={`rounded-md border p-3 ${style}`}>
+              <div className="text-2xl font-bold">{count}</div><div className="text-xs">{label}</div>
+            </div>)}
           </div>
-          <Button onClick={onComplete} className="mt-4">
-            Finish
-          </Button>
+          <ImportIssues key="complete" issues={result.issues ?? []} />
+          {result.issues.length > 0 && <div className="space-y-2">
+            <Button variant="outline" onClick={handleDownloadErrors} className="gap-2">
+              <FileX className="w-4 h-4" /> Download Error Report
+            </Button>
+            {result.failed > 0 && <p className="text-xs text-slate-600">Correct the failed records in the downloaded Data sheet and upload it again. Already saved and skipped records are excluded from that sheet.</p>}
+          </div>}
+          <div className="flex justify-end pt-4 border-t">
+            <Button onClick={onComplete}>Finish</Button>
+          </div>
         </div>
       )}
     </div>

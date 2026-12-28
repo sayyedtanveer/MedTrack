@@ -1059,6 +1059,76 @@ class InventoryService:
             )
         return cancelled_qty
 
+    async def preview_available_stock(
+        self, *, tenant_id: uuid.UUID, material_ids: set[uuid.UUID],
+    ) -> dict[uuid.UUID, Decimal]:
+        """Read a stock snapshot in one query, WITHOUT locks or mutations.
+
+        The preview is advisory. Actual reservation, issue and other writes
+        must still acquire row locks and re-check availability.
+        """
+        if not material_ids:
+            return {}
+        stock = (
+            select(
+                StockLevelModel.material_id,
+                func.count(StockLevelModel.id).label("bucket_count"),
+                func.sum(StockLevelModel.quantity).filter(
+                    StockLevelModel.stock_status == _ST_AVAILABLE,
+                    LocationModel.type.in_(_INTERNAL_ISSUE_LOCATION_TYPES),
+                    LocationModel.tenant_id == tenant_id,
+                    LocationModel.is_active.is_(True),
+                    LocationModel.is_deleted.is_(False),
+                ).label("internal_available"),
+            )
+            .select_from(StockLevelModel)
+            .outerjoin(LocationModel, LocationModel.id == StockLevelModel.location_id)
+            .where(
+                StockLevelModel.tenant_id == tenant_id,
+                StockLevelModel.material_id.in_(material_ids),
+                StockLevelModel.is_deleted.is_(False),
+            )
+            .group_by(StockLevelModel.material_id)
+            .subquery()
+        )
+        stmt = (
+            select(MaterialModel.id, MaterialModel.current_stock, MaterialModel.reserved_stock,
+                   stock.c.bucket_count, stock.c.internal_available)
+            .select_from(MaterialModel)
+            .outerjoin(stock, stock.c.material_id == MaterialModel.id)
+            .where(MaterialModel.tenant_id == tenant_id, MaterialModel.id.in_(material_ids),
+                   MaterialModel.is_deleted.is_(False))
+        )
+        rows = (await self._session.execute(stmt)).all()
+        result = {
+            row.id: max(Decimal("0"), Decimal(str((row.internal_available or 0) if row.bucket_count
+                                                 else row.current_stock)) - Decimal(str(row.reserved_stock)))
+            for row in rows
+        }
+        if len(result) != len(material_ids):
+            raise ValueError("One or more materials not found for tenant")
+        return result
+
+    async def preview_wo_reservations(
+        self, *, tenant_id: uuid.UUID, work_order_id: uuid.UUID, material_ids: set[uuid.UUID],
+    ) -> dict[uuid.UUID, Decimal]:
+        if not material_ids:
+            return {}
+        stmt = (
+            select(InventoryReservationModel.material_id, func.sum(InventoryReservationModel.quantity))
+            .where(
+                InventoryReservationModel.tenant_id == tenant_id,
+                InventoryReservationModel.reference_type == "work_order",
+                InventoryReservationModel.reference_id == work_order_id,
+                InventoryReservationModel.material_id.in_(material_ids),
+                InventoryReservationModel.status.in_((
+                    "RESERVED", "PARTIALLY_ISSUED", "ISSUED", "PARTIALLY_CONSUMED", "CONSUMED", "RETURNED"
+                )),
+            )
+            .group_by(InventoryReservationModel.material_id)
+        )
+        return {mid: Decimal(str(qty or 0)) for mid, qty in (await self._session.execute(stmt)).all()}
+
     async def get_available_stock(
         self,
         *,

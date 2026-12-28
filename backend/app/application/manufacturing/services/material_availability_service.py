@@ -23,18 +23,15 @@ class MaterialAvailabilityService:
 
     async def work_order_shortages(self, wo) -> dict[uuid.UUID, Decimal]:
         """Use the saved requirements, spending free stock only once per material."""
-        balances = {}
+        material_ids = {row.material_id for row in wo.materials}
+        free = await self._inventory.preview_available_stock(tenant_id=wo.tenant_id, material_ids=material_ids)
+        reserved = await self._inventory.preview_wo_reservations(
+            tenant_id=wo.tenant_id, work_order_id=wo.id, material_ids=material_ids,
+        )
+        balances = {mid: free[mid] + reserved.get(mid, Decimal(0)) for mid in material_ids}
         shortages = {}
         for row in sorted(wo.materials, key=lambda m: (m.material_id, m.id)):
             key = row.material_id
-            if key not in balances:
-                free = await self._inventory.get_available_stock(
-                    tenant_id=wo.tenant_id, material_id=key,
-                )
-                reserved = await self._inventory.get_existing_reservation_qty_for_wo(
-                    tenant_id=wo.tenant_id, work_order_id=wo.id, material_id=key,
-                )
-                balances[key] = free + reserved
             need = max(Decimal(0), row.required_quantity - (row.issued_quantity or 0))
             shortages[row.id] = max(Decimal(0), need - balances[key])
             balances[key] = max(Decimal(0), balances[key] - need)
@@ -69,6 +66,9 @@ class MaterialAvailabilityService:
             .order_by(MaterialModel.code.asc(), MaterialModel.name.asc())
         )
         rows = result.all()
+        available = await self._inventory.preview_available_stock(
+            tenant_id=tenant_id, material_ids={material.id for _, material, _ in rows},
+        )
 
         lines: list[dict] = []
         has_shortage = False
@@ -77,10 +77,7 @@ class MaterialAvailabilityService:
             required_qty = Decimal(str(bom_line.quantity or 0)) * quantity * (
                 Decimal("1") + scrap_factor
             )
-            available_qty = await self._inventory.get_available_stock(
-                tenant_id=tenant_id,
-                material_id=material.id,
-            )
+            available_qty = available[material.id]
             shortage_qty = max(required_qty - available_qty, Decimal("0"))
 
             if shortage_qty > 0:

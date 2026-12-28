@@ -16,6 +16,7 @@ from backend.app.infrastructure.tasks.background_task_service import BackgroundT
 from backend.app.infrastructure.audit.audit_service import AuditService
 from backend.app.infrastructure.external.email_service import IEmailService, StubEmailService
 from backend.app.infrastructure.logging.error_logger import ErrorLogger
+from backend.app.infrastructure.logging.error_queue import DurableErrorLogQueue
 from backend.app.infrastructure.logging.repository import ErrorLogRepository
 from backend.app.application.notifications.notification_service import NotificationService
 
@@ -99,6 +100,7 @@ class Container:
         error_log_repository = ErrorLogRepository(session_factory=session_factory)
         error_logger = ErrorLogger(
             session_factory=session_factory,
+            retry_queue=DurableErrorLogQueue(settings.error_log_spool_path),
         )
 
         # External

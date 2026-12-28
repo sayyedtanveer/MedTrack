@@ -87,6 +87,9 @@ class Settings(BaseSettings):
                     "e.g. https://app.yourdomain.com,https://admin.yourdomain.com"
                 )
 
+    # Private, persistent volume (never serve under /uploads).
+    error_log_spool_path: str = "./storage/error-logs/spool.sqlite3"
+
     # ── File Storage ─────────────────────────────
     upload_dir: str = "./uploads"
     max_upload_size_mb: int = 10

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI, Request
 from backend.app.interfaces.api.form_validation import validate_form
@@ -90,12 +91,17 @@ async def lifespan(app: FastAPI):
     # Freeze the system map to prevent mutations and ensure dependencies are valid
     module_registry.lock()
 
+    error_retry_worker = asyncio.create_task(container.error_logger.run_retry_worker())
     logger.info("Application startup complete")
-    yield
-
-    # Shutdown
-    await container.db_engine.dispose()
-    logger.info("Application shutdown complete")
+    try:
+        yield
+    finally:
+        # Unacknowledged spool entries survive cancellation and restart.
+        error_retry_worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await error_retry_worker
+        await container.db_engine.dispose()
+        logger.info("Application shutdown complete")
 
 
 def create_application() -> FastAPI:

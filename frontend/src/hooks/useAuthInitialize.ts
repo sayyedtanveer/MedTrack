@@ -3,6 +3,7 @@ import { useAuthStore } from "@/app/store/authStore"
 import { useTenantStore } from "@/app/store/tenantStore"
 import { isClientSession } from "@/lib/auth-session"
 import { apiClient, isSessionInvalidError } from "@/services/api-client"
+import { authService } from "@/services/auth.service"
 
 /**
  * Hook to validate token on app initialization
@@ -37,19 +38,23 @@ export function useAuthInitialize() {
         })
           ? "/client/profile"
           : "/auth/me"
-        const response = await apiClient.get(validationEndpoint)
+        const data = validationEndpoint === "/auth/me"
+          ? await authService.getMe()
+          : (await apiClient.get(validationEndpoint)).data
+        if (useAuthStore.getState().token !== token) return
         if (validationEndpoint === "/auth/me") {
-          setUser(response.data.user)
-          setPermissions(response.data.permissions ?? [])
+          setUser(data.user)
+          setPermissions(data.permissions ?? [])
           setTenantInfo(
-            response.data.tenant.name,
-            response.data.tenant.slug,
-            response.data.tenant.plan,
-            response.data.tenant.is_system_tenant
+            data.tenant.name,
+            data.tenant.slug,
+            data.tenant.plan,
+            data.tenant.is_system_tenant
           )
         }
         lastValidatedToken.current = token
       } catch (error) {
+        if (useAuthStore.getState().token !== token) return
         if (isSessionInvalidError(error)) {
           // Token is expired/invalid or the auth validation endpoint rejected it.
           logout()

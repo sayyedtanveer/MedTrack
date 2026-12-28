@@ -8,6 +8,7 @@ from typing import Iterable
 from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from backend.app.domain.shared.permissions import (
     ROLE_PERMISSIONS,
@@ -78,13 +79,14 @@ async def get_effective_role_permissions(
     """Return DB-managed role permissions, falling back to built-in defaults."""
     normalized = normalize_role_name(role_name)
     try:
-        role = await session.scalar(
-            select(TenantRoleModel).where(
+        result = await session.execute(
+            select(TenantRoleModel).options(joinedload(TenantRoleModel.permissions)).where(
                 TenantRoleModel.tenant_id == tenant_id,
                 TenantRoleModel.name == normalized,
                 TenantRoleModel.is_active.is_(True),
             )
         )
+        role = result.unique().scalar_one_or_none()
     except SQLAlchemyError:
         try:
             await session.rollback()
@@ -93,7 +95,9 @@ async def get_effective_role_permissions(
         role = None
 
     if role is not None:
-        permissions = set(await _permission_strings_for_role(session, role.id))
+        # Load the role and its grants in one round trip instead of querying
+        # the already eager-loaded permission rows again on every API call.
+        permissions = {entry.permission for entry in role.permissions}
         return EffectiveRolePermissions(role=normalized, permissions=permissions, source="database")
 
     return EffectiveRolePermissions(

@@ -10,6 +10,7 @@ from typing import Any, Optional
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import raiseload
 
 from backend.app.application.finance.notification_service import NotificationService
 from backend.app.config import settings
@@ -1101,8 +1102,14 @@ class ClientPortalService:
         else:
             docs_by_order, dies_by_order = {}, {}
 
+        # A list page needs only its latest delivery per order, not one
+        # delivery query for every order or stock estimates for hidden lines.
+        deliveries_by_order = await self._latest_deliveries(tenant_id, [order.id for order in orders])
         items = [
-            await self._serialize_order(row, include_lines=False, docs_by_order=docs_by_order, dies_by_order=dies_by_order)
+            await self._serialize_order(
+                row, include_lines=False, docs_by_order=docs_by_order,
+                dies_by_order=dies_by_order, deliveries_by_order=deliveries_by_order,
+            )
             for row in orders
         ]
         return {
@@ -1113,33 +1120,56 @@ class ClientPortalService:
             "pages": ((int(total or 0) + page_size - 1) // page_size) if total else 0,
         }
 
+    async def _latest_deliveries(
+        self, tenant_id: uuid.UUID, order_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, DeliveryOrderModel]:
+        if not order_ids:
+            return {}
+        ranked = (
+            select(
+                DeliveryOrderModel.id,
+                func.row_number().over(
+                    partition_by=DeliveryOrderModel.sales_order_id,
+                    order_by=(DeliveryOrderModel.created_at.desc(), DeliveryOrderModel.id.desc()),
+                ).label("rank"),
+            )
+            .where(
+                DeliveryOrderModel.tenant_id == tenant_id,
+                DeliveryOrderModel.sales_order_id.in_(order_ids),
+                DeliveryOrderModel.is_deleted.is_(False),
+            )
+            .subquery()
+        )
+        result = await self.session.execute(
+            select(DeliveryOrderModel)
+            .options(raiseload(DeliveryOrderModel.lines))
+            .join(ranked, ranked.c.id == DeliveryOrderModel.id)
+            .where(ranked.c.rank == 1)
+        )
+        return {delivery.sales_order_id: delivery for delivery in result.scalars().all()}
+
     async def _serialize_order(
         self,
         order: SalesOrderModel,
         include_lines: bool,
         docs_by_order: dict | None = None,
         dies_by_order: dict | None = None,
+        deliveries_by_order: dict[uuid.UUID, DeliveryOrderModel] | None = None,
     ) -> dict[str, Any]:
         lines = []
         availability = []
-        for line in order.lines or []:
-            line_payload = await self._serialize_order_line(order.tenant_id, line)
-            lines.append(line_payload)
-            availability.append(line_payload["availability"])
+        if include_lines:
+            for line in order.lines or []:
+                line_payload = await self._serialize_order_line(order.tenant_id, line)
+                lines.append(line_payload)
+                availability.append(line_payload["availability"])
 
         if docs_by_order is None or dies_by_order is None:
             docs_by_order, dies_by_order = await SalesOrderResourcesService(self.session).get_for_orders(order.tenant_id, [order.id])
 
-        delivery = await self.session.scalar(
-            select(DeliveryOrderModel)
-            .where(
-                DeliveryOrderModel.tenant_id == order.tenant_id,
-                DeliveryOrderModel.sales_order_id == order.id,
-                DeliveryOrderModel.is_deleted.is_(False),
-            )
-            .order_by(DeliveryOrderModel.created_at.desc())
-            .limit(1)
-        )
+        if deliveries_by_order is None:
+            deliveries_by_order = await self._latest_deliveries(order.tenant_id, [order.id])
+        delivery = deliveries_by_order.get(order.id)
         shipping_status = delivery.status if delivery else order.status
         tracking_ref = (
             f"{delivery.carrier.upper()} - {delivery.tracking_number}"

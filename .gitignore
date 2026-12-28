@@ -47,3 +47,6 @@ phase8_rfq_supplier_features.sql
 !.vscode/**/*.json
 !backend/app/docs/WORKFLOW_OWNERSHIP_MATRIX.md
 frontend/PWA_*.md
+
+# Private error-log spool (may contain operational diagnostics)
+storage/error-logs/

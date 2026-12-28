@@ -56,6 +56,15 @@ export type MRPSuggestion = {
   po_id?: string
 }
 
+export type MRPSuggestionsPage = {
+  items: MRPSuggestion[]
+  total: number
+  page: number
+  page_size: number
+  summary: { total: number; pending: number; approved: number; rejected: number; converted: number; totalNet: number }
+  exceptions: { overdue: number; no_supplier: number; lead_time_risk: number }
+}
+
 export type CreatedPO = {
   po_id: string
   po_number: string
@@ -117,6 +126,11 @@ export const mrpApi = {
     const qs = status ? `?status=${status}` : ""
     return apiClient.get<MRPSuggestion[]>(`/mrp/suggestions${qs}`).then(res => res.data)
   },
+
+  getSuggestionsPage: (page: number, status?: string) =>
+    apiClient.get<MRPSuggestionsPage>("/mrp/suggestions/page", {
+      params: { page, page_size: 50, status },
+    }).then(res => res.data),
 
   approveSuggestion: (id: string) =>
     apiClient.post<MRPSuggestion>(`/mrp/suggestions/${id}/approve`, {}).then(res => res.data),

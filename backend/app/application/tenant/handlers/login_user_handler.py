@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from anyio import to_thread
+
 from backend.app.application.shared.command_handler import ICommandHandler
 from backend.app.application.tenant.commands.login_user import LoginUserCommand
 from backend.app.application.tenant.handlers.results import LoginResult
@@ -31,7 +33,9 @@ class LoginUserHandler(ICommandHandler[LoginUserCommand, LoginResult]):
         
         tenant = await self._tenant_repo.get_by_tenant_id(command.tenant_id)
 
-        if not tenant or not user or not self._password_hasher.verify(command.password, user.hashed_password):
+        if not tenant or not user or not await to_thread.run_sync(
+            self._password_hasher.verify, command.password, user.hashed_password
+        ):
             raise DomainException("Invalid email or password", code="AUTH_FAILED")
 
         if tenant.status == "pending":
@@ -49,12 +53,13 @@ class LoginUserHandler(ICommandHandler[LoginUserCommand, LoginResult]):
             raise DomainException("Account is inactive", code="ACCOUNT_INACTIVE")
 
         # Build extra JWT claims for supplier / client portal users.
-        # Both methods are now formally declared on IUserRepository.
+        # The tenant-scoped user lookup already loads both portal IDs.
+        # Reuse that snapshot instead of querying the same user twice.
         extra: dict = {}
-        sid = await self._user_repo.get_supplier_id_for_user(user.id, command.tenant_id)
+        sid = user.supplier_id
         if sid:
             extra["sid"] = str(sid)
-        cid = await self._user_repo.get_client_id_for_user(user.id, command.tenant_id)
+        cid = user.client_id
         if cid:
             extra["cid"] = str(cid)
 

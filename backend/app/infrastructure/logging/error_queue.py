@@ -144,3 +144,94 @@ def get_error_log_queue() -> ErrorLogQueue:
     if _error_log_queue is None:
         _error_log_queue = ErrorLogQueue()
     return _error_log_queue
+
+
+class DurableErrorLogQueue:
+    """Bounded SQLite retry spool on a private, persistent local volume.
+
+    Reads are non-destructive: acknowledge only after PostgreSQL commits.
+    Multiple application processes may replay the same IDs; repository replay
+    is idempotent. No database connections or file I/O block the event loop.
+    """
+
+    def __init__(self, path: str, max_size: int = MAX_QUEUE_SIZE):
+        from pathlib import Path
+
+        self.path = Path(path)
+        if max_size < 1:
+            raise ValueError("Error spool size must be positive")
+        self.max_size = max_size
+
+    def _connect(self):
+        import os
+        import sqlite3
+
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(fd)
+        except FileExistsError:
+            pass
+        # Never accept a symlink or a world/group-readable spool containing
+        # diagnostic data. Windows ACLs are governed by the deployment.
+        if self.path.is_symlink() or (os.name == "posix" and self.path.stat().st_mode & 0o077):
+            raise PermissionError("Error spool must be a private regular file")
+        connection = sqlite3.connect(self.path, timeout=1.0)
+        try:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS pending_errors "
+                "(sequence INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL)"
+            )
+            return connection
+        except BaseException:
+            connection.close()
+            raise
+
+    async def enqueue(self, payload: dict[str, Any]) -> bool:
+        import json
+
+        encoded = json.dumps(payload, default=str, separators=(",", ":"))
+        # A malformed or enormous diagnostic cannot fill the retry volume.
+        if len(encoded.encode("utf-8")) > 65536:
+            logger.warning("Error spool rejected oversized diagnostic", extra={"trace_id": payload.get("trace_id")})
+            return False
+
+        def write() -> bool:
+            from contextlib import closing
+
+            with closing(self._connect()) as connection, connection:
+                connection.execute("INSERT OR IGNORE INTO pending_errors(id, payload) VALUES (?, ?)",
+                                   (str(payload["id"]), encoded))
+                dropped = connection.execute(
+                    "DELETE FROM pending_errors WHERE sequence IN "
+                    "(SELECT sequence FROM pending_errors ORDER BY sequence DESC LIMIT -1 OFFSET ?)",
+                    (self.max_size,),
+                ).rowcount
+                if dropped:
+                    logger.warning("Error spool capacity exceeded", extra={"discarded": dropped})
+                return True
+
+        return await asyncio.to_thread(write)
+
+    async def peek(self, limit: int = 20) -> list[dict[str, Any]]:
+        import json
+
+        def read():
+            from contextlib import closing
+
+            with closing(self._connect()) as connection:
+                rows = connection.execute(
+                    "SELECT payload FROM pending_errors ORDER BY sequence LIMIT ?", (limit,)
+                ).fetchall()
+                return [json.loads(row[0]) for row in rows]
+
+        return await asyncio.to_thread(read)
+
+    async def acknowledge(self, ids: list[str]) -> None:
+        def remove():
+            from contextlib import closing
+
+            with closing(self._connect()) as connection, connection:
+                connection.executemany("DELETE FROM pending_errors WHERE id = ?", [(value,) for value in ids])
+
+        await asyncio.to_thread(remove)

@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.background import BackgroundTask
+from starlette.types import Receive, Scope, Send, Message
 
+from backend.app.infrastructure.logging.error_logger import MAX_REQUEST_BODY_SIZE
 from backend.app.infrastructure.logging.logger import get_logger
 
 logger = get_logger(__name__)
+ERROR_LOG_TIMEOUT_SECONDS = 5.0
 
 
 class ErrorLoggingMiddleware(BaseHTTPMiddleware):
@@ -44,6 +49,32 @@ class ErrorLoggingMiddleware(BaseHTTPMiddleware):
     - Integrates with background queue if DB fails
     """
 
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        # Observe only bytes the downstream application actually reads. This
+        # preserves bounded request diagnostics without buffering uploads or
+        # trying to read an already-consumed stream after the response.
+        if scope["type"] != "http" or scope.get("method") not in {"POST", "PUT", "PATCH"}:
+            await super().__call__(scope, receive, send)
+            return
+
+        state = scope.setdefault("state", {})
+        captured = bytearray()
+
+        async def capture_receive() -> Message:
+            message = await receive()
+            if message["type"] == "http.request" and not state.get("error_log_body_truncated"):
+                chunk = message.get("body", b"")
+                if len(captured) + len(chunk) > MAX_REQUEST_BODY_SIZE:
+                    captured.clear()
+                    state["error_log_body_truncated"] = True
+                else:
+                    captured.extend(chunk)
+                    if not message.get("more_body", False):
+                        state["error_log_body"] = bytes(captured)
+            return message
+
+        await super().__call__(scope, capture_receive, send)
+
     async def dispatch(self, request: Request, call_next) -> Response:
         """
         Wrap request with exception handling.
@@ -62,21 +93,19 @@ class ErrorLoggingMiddleware(BaseHTTPMiddleware):
             return response
 
         except Exception as exc:
-            # Log full traceback to stderr for debugging
-            import traceback as _tb
-            print(f"\n[ERROR] {request.method} {request.url.path} → {type(exc).__name__}: {exc}")
-            _tb.print_exc()
-            # Capture exception details
-            await self._handle_error(request, exc, trace_id)
+            # Keep an immediate trace reference even if database persistence fails.
+            logger.error(
+                "Unhandled request error",
+                extra={"trace_id": trace_id, "path": request.url.path,
+                       "method": request.method, "error_type": type(exc).__name__},
+            )
 
             # Get mapped status code and error code
-            from backend.app.infrastructure.logging.error_logger import ErrorLogger
-
-            error_logger = getattr(getattr(request.app, "state", None), "container", None)
+            container = getattr(getattr(request.app, "state", None), "container", None)
+            error_logger = getattr(container, "error_logger", None)
             if error_logger is None:
                 status_code, error_code = (500, None)
             else:
-                error_logger = error_logger.error_logger
                 status_code, error_code = error_logger._map_exception_to_status_and_code(exc)
 
             # Build clean error response
@@ -86,6 +115,9 @@ class ErrorLoggingMiddleware(BaseHTTPMiddleware):
 
             return JSONResponse(
                 status_code=status_code,
+                # Send the error response before waiting for an error-log INSERT.
+                # Starlette owns this task; no unmanaged task per failed request.
+                background=BackgroundTask(self._handle_error, request, exc, trace_id),
                 content={
                     "success": False,
                     "error": {
@@ -112,7 +144,10 @@ class ErrorLoggingMiddleware(BaseHTTPMiddleware):
             error_logger = getattr(container, "error_logger", None)
             if error_logger is None:
                 return
-            await error_logger.log_error(request, exception, trace_id)
+            await asyncio.wait_for(
+                error_logger.log_error(request, exception, trace_id, read_request_body=False),
+                timeout=ERROR_LOG_TIMEOUT_SECONDS,
+            )
         except Exception as logging_exc:
             # Error logger itself must never crash the request
             logger.error(

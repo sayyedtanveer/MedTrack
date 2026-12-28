@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Optional
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.application.manufacturing.services.inventory_service import InventoryService
@@ -87,123 +87,115 @@ class StorekeeperService:
         # This is already implemented in InventoryService.get_pending_issues
         return await self._inventory.get_pending_issues(tenant_id=tenant_id)
 
-    async def get_shortage_queue(self, *, tenant_id: uuid.UUID) -> list[dict]:
-        """Get shortage queue for storekeeper dashboard."""
+    def _shortage_query(self, tenant_id: uuid.UUID):
+        """Shared shortage predicate for list and lightweight dashboard count."""
         from backend.app.infrastructure.persistence.models.material_shortage_model import MaterialShortageModel
 
-        stmt = (
-            select(MaterialShortageModel)
-            .where(
-                MaterialShortageModel.tenant_id == tenant_id,
-                MaterialShortageModel.status.in_(["open", "partial"]),
-            )
-            .order_by(MaterialShortageModel.created_at)
-        )
-        result = await self._session.execute(stmt)
-        shortages = result.scalars().all()
-
-        shortage_queue = []
-        for shortage in shortages:
-            incoming_qty = await self._open_po_quantity(tenant_id, shortage.material_id)
-            if incoming_qty >= Decimal(str(shortage.shortage_quantity or 0)):
-                continue
-            material = (
-                await self._session.execute(
-                    select(MaterialModel).where(
-                        MaterialModel.id == shortage.material_id,
-                        MaterialModel.tenant_id == tenant_id,
-                        MaterialModel.is_deleted.is_(False),
-                    )
-                )
-            ).scalar_one_or_none()
-            wo = (
-                await self._session.execute(
-                    select(WorkOrderModel).where(
-                        WorkOrderModel.id == shortage.work_order_id,
-                        WorkOrderModel.tenant_id == tenant_id,
-                        WorkOrderModel.is_deleted.is_(False),
-                    )
-                )
-            ).scalar_one_or_none()
-            shortage_queue.append({
-                "shortage_id": shortage.id,
-                "work_order_id": shortage.work_order_id,
-                "wo_number": wo.wo_number if wo is not None else None,
-                "material_id": shortage.material_id,
-                "material_code": material.code if material is not None else None,
-                "material_name": material.name if material is not None else None,
-                "required_quantity": shortage.required_quantity,
-                "available_quantity": shortage.available_quantity,
-                "shortage_quantity": shortage.shortage_quantity,
-                "status": shortage.status,
-                "created_at": shortage.created_at,
-            })
-
-        return shortage_queue
-
-    async def _open_po_quantity(self, tenant_id: uuid.UUID, material_id: uuid.UUID) -> Decimal:
         from backend.app.infrastructure.persistence.models.purchase_order_model import (
             PurchaseOrderLineModel,
             PurchaseOrderModel,
         )
 
-        result = await self._session.execute(
+        incoming = (
             select(
-                func.coalesce(
-                    func.sum(PurchaseOrderLineModel.quantity - PurchaseOrderLineModel.received_quantity),
-                    0,
-                )
+                PurchaseOrderLineModel.material_id,
+                func.sum(PurchaseOrderLineModel.quantity - PurchaseOrderLineModel.received_quantity).label("quantity"),
             )
             .join(PurchaseOrderModel, PurchaseOrderModel.id == PurchaseOrderLineModel.purchase_order_id)
             .where(
                 PurchaseOrderModel.tenant_id == tenant_id,
                 PurchaseOrderModel.is_deleted.is_(False),
-                PurchaseOrderLineModel.material_id == material_id,
+                PurchaseOrderLineModel.tenant_id == tenant_id,
+                PurchaseOrderLineModel.is_deleted.is_(False),
                 PurchaseOrderModel.status.in_(["sent", "partially_received", "approved"]),
             )
+            .group_by(PurchaseOrderLineModel.material_id)
+            .subquery()
         )
-        return Decimal(str(result.scalar() or 0))
+        stmt = (
+            select(MaterialShortageModel)
+            .select_from(MaterialShortageModel)
+            .outerjoin(incoming, incoming.c.material_id == MaterialShortageModel.material_id)
+            .where(
+                MaterialShortageModel.tenant_id == tenant_id,
+                MaterialShortageModel.status.in_(["open", "partial"]),
+                func.coalesce(incoming.c.quantity, 0) < MaterialShortageModel.shortage_quantity,
+            )
+        )
+        return stmt
+
+    async def get_shortage_count(self, *, tenant_id: uuid.UUID) -> int:
+        from backend.app.infrastructure.persistence.models.material_shortage_model import MaterialShortageModel
+        stmt = self._shortage_query(tenant_id).with_only_columns(func.count(MaterialShortageModel.id))
+        return int(await self._session.scalar(stmt) or 0)
+
+    async def get_shortage_queue(self, *, tenant_id: uuid.UUID) -> list[dict]:
+        from backend.app.infrastructure.persistence.models.material_shortage_model import MaterialShortageModel
+        stmt = (
+            self._shortage_query(tenant_id)
+            .with_only_columns(MaterialShortageModel, MaterialModel.code, MaterialModel.name, WorkOrderModel.wo_number)
+            .outerjoin(MaterialModel, and_(
+                MaterialModel.id == MaterialShortageModel.material_id,
+                MaterialModel.tenant_id == tenant_id,
+                MaterialModel.is_deleted.is_(False),
+            ))
+            .outerjoin(WorkOrderModel, and_(
+                WorkOrderModel.id == MaterialShortageModel.work_order_id,
+                WorkOrderModel.tenant_id == tenant_id,
+                WorkOrderModel.is_deleted.is_(False),
+            ))
+            .order_by(MaterialShortageModel.created_at)
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return [
+            {
+                "shortage_id": shortage.id,
+                "work_order_id": shortage.work_order_id,
+                "wo_number": wo_number,
+                "material_id": shortage.material_id,
+                "material_code": code,
+                "material_name": name,
+                "required_quantity": shortage.required_quantity,
+                "available_quantity": shortage.available_quantity,
+                "shortage_quantity": shortage.shortage_quantity,
+                "status": shortage.status,
+                "created_at": shortage.created_at,
+            }
+            for shortage, code, name, wo_number in rows
+        ]
 
     async def get_partially_issued_wo(self, *, tenant_id: uuid.UUID) -> list[dict]:
         """Get partially issued WOs for storekeeper dashboard."""
+        has_partial = (
+            select(WorkOrderMaterialModel.id)
+            .where(
+                WorkOrderMaterialModel.work_order_id == WorkOrderModel.id,
+                WorkOrderMaterialModel.issued_quantity > 0,
+                WorkOrderMaterialModel.issued_quantity < WorkOrderMaterialModel.required_quantity,
+            )
+            .exists()
+        )
         stmt = (
             select(WorkOrderModel)
             .where(
                 WorkOrderModel.tenant_id == tenant_id,
                 WorkOrderModel.status.in_(["MATERIAL_PENDING", "MATERIAL_RESERVED", "MATERIAL_ISSUED"]),
                 WorkOrderModel.is_deleted.is_(False),
+                has_partial,
             )
             .order_by(WorkOrderModel.due_date)
         )
-        result = await self._session.execute(stmt)
-        wos = result.scalars().all()
-
-        partially_issued = []
-        for wo in wos:
-            # Get material requirements
-            mat_stmt = select(WorkOrderMaterialModel).where(
-                WorkOrderMaterialModel.work_order_id == wo.id
-            )
-            mat_result = await self._session.execute(mat_stmt)
-            materials = mat_result.scalars().all()
-
-            # Check if any material is partially issued
-            has_partial = any(
-                Decimal(str(m.issued_quantity)) > 0
-                and Decimal(str(m.issued_quantity)) < Decimal(str(m.required_quantity))
-                for m in materials
-            )
-
-            if has_partial:
-                partially_issued.append({
-                    "work_order_id": wo.id,
-                    "wo_number": wo.wo_number,
-                    "product_id": wo.product_id,
-                    "due_date": wo.due_date,
-                    "status": wo.status,
-                })
-
-        return partially_issued
+        wos = (await self._session.execute(stmt)).scalars().all()
+        return [
+            {
+                "work_order_id": wo.id,
+                "wo_number": wo.wo_number,
+                "product_id": wo.product_id,
+                "due_date": wo.due_date,
+                "status": wo.status,
+            }
+            for wo in wos
+        ]
 
     async def get_pending_reservations(self, *, tenant_id: uuid.UUID) -> list[dict]:
         """Get reservations that still need storekeeper issue action."""

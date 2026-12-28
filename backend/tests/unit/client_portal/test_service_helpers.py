@@ -344,7 +344,11 @@ async def test_resolve_product_name_uses_variant_then_material_then_fallback():
 
 
 @pytest.mark.asyncio
-async def test_serialize_order_and_query_orders():
+async def test_serialize_order_and_query_orders(monkeypatch):
+    from backend.app.application.sales.services.sales_order_resources_service import SalesOrderResourcesService
+
+    resources = AsyncMock(return_value=({}, {}))
+    monkeypatch.setattr(SalesOrderResourcesService, "get_for_orders", resources)
     order = make_order()
     line = make_line(order.id)
     order.lines = [line]
@@ -370,10 +374,17 @@ async def test_serialize_order_and_query_orders():
         execute_values=[FakeExecuteResult([order])],
     )
     service = build_service(session)
-    service._serialize_order = AsyncMock(return_value={"id": str(order.id), "order_number": order.order_number})
+    service._resolve_product_name = AsyncMock()
+    service._estimate_availability = AsyncMock()
     paged = await service._query_orders(order.tenant_id, order.client_id, 1, 10, search="SO-")
     assert paged["total"] == 1
     assert paged["items"][0]["order_number"] == order.order_number
+    assert paged["items"][0]["line_count"] == 1
+    assert paged["items"][0]["lines"] == []
+    assert paged["items"][0]["availability"] == []
+    service._resolve_product_name.assert_not_awaited()
+    service._estimate_availability.assert_not_awaited()
+    assert resources.await_count == 2
 
 
 @pytest.mark.asyncio

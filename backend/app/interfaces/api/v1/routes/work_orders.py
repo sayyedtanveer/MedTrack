@@ -38,7 +38,8 @@ from backend.app.domain.manufacturing.exceptions import (
 )
 from backend.app.domain.manufacturing.entities.work_order import InvalidStatusTransitionError
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
+from sqlalchemy.exc import ProgrammingError, OperationalError
 from sqlalchemy.orm import selectinload
 from backend.app.infrastructure.persistence.models.work_order_model import (
     WorkOrderModel, JobCardModel
@@ -297,37 +298,56 @@ async def get_work_order(
         client_name = None
         if wo.sales_order_id:
             from backend.app.infrastructure.persistence.models.sales_models import SalesOrderModel, ClientModel
-            client_stmt = select(ClientModel.name).select_from(SalesOrderModel).join(ClientModel, SalesOrderModel.client_id == ClientModel.id).where(SalesOrderModel.id == wo.sales_order_id)
-            client_result = await session.execute(client_stmt)
-            client_name = client_result.scalar_one_or_none()
+            client_name = await session.scalar(
+                select(ClientModel.name).select_from(SalesOrderModel)
+                .join(ClientModel, and_(
+                    SalesOrderModel.client_id == ClientModel.id,
+                    ClientModel.tenant_id == tenant_id,
+                    ClientModel.is_deleted.is_(False),
+                ))
+                .where(
+                    SalesOrderModel.id == wo.sales_order_id,
+                    SalesOrderModel.tenant_id == tenant_id,
+                    SalesOrderModel.is_deleted.is_(False),
+                )
+            )
 
-        # Resolve product names for lines so the UI can show human-readable labels.
-        # Wrapped in try/except so the endpoint still works if the work_order_lines
-        # migration hasn't been applied yet on this database instance.
+        # Resolve every line's product name in a single tenant-scoped read.
+        # A savepoint protects the outer transaction on older databases that
+        # have not yet received the work_order_lines migration.
         from backend.app.infrastructure.persistence.models.item_variant_model import ItemVariantModel
+        from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderLineModel
         lines_with_names = []
         try:
-            lines_stmt = (
-                select(WorkOrderModel)
-                .options(selectinload(WorkOrderModel.lines))
-                .where(WorkOrderModel.id == work_order_id)
-            )
-            lines_result = await session.execute(lines_stmt)
-            wo_with_lines = lines_result.scalar_one_or_none()
-            for line in (wo_with_lines.lines if wo_with_lines else []):
-                product_name = None
-                if line.product_id:
-                    variant_result = await session.execute(
-                        select(ItemVariantModel.name).where(ItemVariantModel.id == line.product_id)
+            async with session.begin_nested():
+                lines_stmt = (
+                    select(WorkOrderLineModel, ItemVariantModel.name)
+                    .select_from(WorkOrderLineModel)
+                    .outerjoin(ItemVariantModel, and_(
+                        ItemVariantModel.id == WorkOrderLineModel.product_id,
+                        ItemVariantModel.tenant_id == tenant_id,
+                        ItemVariantModel.is_deleted.is_(False),
+                    ))
+                    .where(
+                        WorkOrderLineModel.work_order_id == work_order_id,
+                        WorkOrderLineModel.tenant_id == tenant_id,
+                        WorkOrderLineModel.is_deleted.is_(False),
                     )
-                    product_name = variant_result.scalar_one_or_none()
-                lines_with_names.append({
-                    **{c.name: getattr(line, c.name) for c in line.__table__.columns},
-                    "product_name": product_name,
-                })
-        except Exception:
-            # work_order_lines table may not exist yet — degrade gracefully
-            lines_with_names = []
+                    .order_by(WorkOrderLineModel.line_number, WorkOrderLineModel.id)
+                )
+                for line, product_name in (await session.execute(lines_stmt)).all():
+                    lines_with_names.append({
+                        **{c.name: getattr(line, c.name) for c in line.__table__.columns},
+                        "product_name": product_name,
+                    })
+        except (ProgrammingError, OperationalError) as exc:
+            # Only tolerate the known backward-compatibility missing-table case;
+            # permission, network and other database errors must remain visible.
+            missing_table = getattr(exc.orig, "sqlstate", None) == "42P01" or (
+                "no such table: work_order_lines" in str(exc.orig).lower()
+            )
+            if not missing_table:
+                raise
 
         if wo.status in {"PLANNED", "RELEASED", "MATERIAL_PENDING"}:
             shortages = await MaterialAvailabilityService(session).work_order_shortages(wo)

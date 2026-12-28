@@ -1,21 +1,24 @@
+import { lazy, Suspense } from "react"
 /**
  * Sales Module Routes
  * Defines all routes for Sales Order, Client, and Price List management
  */
 
 import { RouteObject } from 'react-router-dom';
-import SalesDashboardPage from './pages/SalesDashboardPage';
-import SalesOrdersListPage from './pages/SalesOrdersListPage';
-import SalesOrderDetailPage from './pages/SalesOrderDetailPage';
-import SalesOrderFormPage from './pages/SalesOrderFormPage';
-import ClientsListPage from './pages/ClientsListPage';
-import ClientFormPage from './pages/ClientFormPage';
-import ClientHistoryPage from './pages/ClientHistoryPage';
-import PriceListsPage from './pages/PriceListsPage';
-import PriceListFormPage from './pages/PriceListFormPage';
-import PriceListDetailPage from './pages/PriceListDetailPage';
-import DeliveriesPage from './pages/DeliveriesPage';
-import NewDeliveryPage from './pages/NewDeliveryPage';
+const SalesDashboardPage = lazy(() => import("./pages/SalesDashboardPage"))
+const SalesOrdersListPage = lazy(() => import("./pages/SalesOrdersListPage"))
+const SalesOrderDetailPage = lazy(() => import("./pages/SalesOrderDetailPage"))
+const SalesOrderFormPage = lazy(() => import("./pages/SalesOrderFormPage"))
+const ClientsListPage = lazy(() => import("./pages/ClientsListPage"))
+const ClientFormPage = lazy(() => import("./pages/ClientFormPage"))
+const ClientHistoryPage = lazy(() => import("./pages/ClientHistoryPage"))
+const PriceListsPage = lazy(() => import("./pages/PriceListsPage"))
+const PriceListFormPage = lazy(() => import("./pages/PriceListFormPage"))
+const PriceListDetailPage = lazy(() => import("./pages/PriceListDetailPage"))
+const DeliveriesPage = lazy(() => import("./pages/DeliveriesPage"))
+const NewDeliveryPage = lazy(() => import("./pages/NewDeliveryPage"))
+
+const PageLoading = () => <div className="p-8 flex items-center justify-center">Loading...</div>
 
 export const salesRoutes: RouteObject[] = [
   {
@@ -23,61 +26,61 @@ export const salesRoutes: RouteObject[] = [
     children: [
       {
         index: true,
-        element: <SalesDashboardPage />,
+        element: <Suspense fallback={<PageLoading />}><SalesDashboardPage /></Suspense>,
       },
       {
         path: 'orders',
-        element: <SalesOrdersListPage />,
+        element: <Suspense fallback={<PageLoading />}><SalesOrdersListPage /></Suspense>,
       },
       {
         path: 'orders/new',
-        element: <SalesOrderFormPage />,
+        element: <Suspense fallback={<PageLoading />}><SalesOrderFormPage /></Suspense>,
       },
       {
         path: 'orders/:id',
-        element: <SalesOrderDetailPage />,
+        element: <Suspense fallback={<PageLoading />}><SalesOrderDetailPage /></Suspense>,
       },
       {
         path: 'orders/:id/edit',
-        element: <SalesOrderFormPage />,
+        element: <Suspense fallback={<PageLoading />}><SalesOrderFormPage /></Suspense>,
       },
       {
         path: 'clients',
-        element: <ClientsListPage />,
+        element: <Suspense fallback={<PageLoading />}><ClientsListPage /></Suspense>,
       },
       {
         path: 'clients/new',
-        element: <ClientFormPage />,
+        element: <Suspense fallback={<PageLoading />}><ClientFormPage /></Suspense>,
       },
-      { path: 'clients/history', element: <ClientHistoryPage /> },
-      { path: 'clients/:id', element: <ClientHistoryPage /> },
+      { path: 'clients/history', element: <Suspense fallback={<PageLoading />}><ClientHistoryPage /></Suspense> },
+      { path: 'clients/:id', element: <Suspense fallback={<PageLoading />}><ClientHistoryPage /></Suspense> },
       {
         path: 'clients/:id/edit',
-        element: <ClientFormPage />,
+        element: <Suspense fallback={<PageLoading />}><ClientFormPage /></Suspense>,
       },
       {
         path: 'price-lists',
-        element: <PriceListsPage />,
+        element: <Suspense fallback={<PageLoading />}><PriceListsPage /></Suspense>,
       },
       {
         path: 'price-lists/new',
-        element: <PriceListFormPage />,
+        element: <Suspense fallback={<PageLoading />}><PriceListFormPage /></Suspense>,
       },
       {
         path: 'price-lists/:id',
-        element: <PriceListDetailPage />,
+        element: <Suspense fallback={<PageLoading />}><PriceListDetailPage /></Suspense>,
       },
       {
         path: 'price-lists/:id/edit',
-        element: <PriceListFormPage />,
+        element: <Suspense fallback={<PageLoading />}><PriceListFormPage /></Suspense>,
       },
       {
         path: 'orders/:id/delivery/new',
-        element: <NewDeliveryPage />,
+        element: <Suspense fallback={<PageLoading />}><NewDeliveryPage /></Suspense>,
       },
       {
         path: 'deliveries',
-        element: <DeliveriesPage />,
+        element: <Suspense fallback={<PageLoading />}><DeliveriesPage /></Suspense>,
       },
     ],
   },

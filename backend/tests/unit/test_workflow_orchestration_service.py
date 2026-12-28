@@ -35,6 +35,8 @@ def _make_session():
     session.flush = AsyncMock()
     session.commit = AsyncMock()
     session.add = MagicMock()
+    # SQLAlchemy begin_nested() returns an async context manager directly.
+    session.begin_nested = MagicMock(return_value=MagicMock())
     return session
 
 
@@ -98,6 +100,7 @@ def _make_sales_order(
     so.status = status
     so.order_number = "SO-001"
     so.grand_total = grand_total
+    so.created_by = uuid.uuid4()
     so.is_deleted = False
     so.updated_at = datetime.now(timezone.utc)
     return so
@@ -472,6 +475,10 @@ class TestOnOrderDelivered:
                 sales_order_id=so_id,
             )
 
+        mock_finance_instance.create_invoice_from_sales_order.assert_awaited_once_with(
+            tenant_id=tenant_id, sales_order_id=so_id, created_by=so.created_by,
+            notes="Auto-generated invoice on delivery", commit=False,
+        )
         assert result["invoice_created"] is True
         assert so.status == OrderStatus.INVOICED.value
 
@@ -505,8 +512,9 @@ class TestOnOrderDelivered:
                 sales_order_id=so_id,
             )
 
+        mock_finance_instance.create_invoice_from_sales_order.assert_awaited_once()
         assert result["invoice_created"] is False
-        assert "error" in result
+        assert result["error"] == "Client not found"
         assert so.status == OrderStatus.DELIVERED.value  # Unchanged
         # Two notifications: dispatch_completed + invoice_creation_failed
         assert service.notification_service.create_notification.call_count == 2
