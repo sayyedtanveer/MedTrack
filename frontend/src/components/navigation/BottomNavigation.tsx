@@ -66,7 +66,7 @@ export const BottomNavigation = ({
 
   return (
     <nav
-      className={`fixed bottom-3 left-3 right-3 z-30 rounded-2xl border border-slate-200/80 bg-white/95 shadow-lg backdrop-blur ${className}`}
+      className={`fixed bottom-3 left-3 right-3 z-30 rounded-2xl border border-border bg-card/95 shadow-lg backdrop-blur ${className}`}
       // Don't display on desktop - handled by media query in CSS
       style={{ display: 'none' }}
       data-mobile-nav="true"
@@ -96,8 +96,8 @@ export const BottomNavigation = ({
                 flex flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-3 py-3 text-[11px] font-medium transition-colors
                 ${
                   active
-                    ? 'bg-blue-50 text-blue-700'
-                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                    ? 'bg-primary/10 text-blue-700'
+                    : 'text-muted-foreground hover:bg-slate-50 hover:text-slate-900'
                 }
               `}
             >

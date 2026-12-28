@@ -34,8 +34,8 @@ export const FloatingActionButton = ({
   }
 
   const variantClasses = {
-    primary: 'bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 shadow-lg hover:shadow-xl',
-    secondary: 'bg-gray-200 text-gray-900 hover:bg-gray-300 active:bg-gray-400 shadow-md hover:shadow-lg',
+    primary: 'erp-brand-gradient text-white hover:brightness-110 active:brightness-95 shadow-lg hover:shadow-xl',
+    secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80 active:brightness-90 shadow-md hover:shadow-lg',
   }
 
   const computedSize = sizeClasses[size]

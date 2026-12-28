@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { ThemePickerButton } from "@/modules/settings/components/ThemePicker"
 import { cn } from "@/lib/utils"
 import { type ClientNotification, clientService } from "../services/client.service"
 
@@ -88,7 +89,7 @@ export default function ClientLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900">
+    <div className="erp-workspace min-h-screen text-foreground">
       <div className="mx-auto flex min-h-screen max-w-[1600px]">
         {isSidebarOpen && (
           <button
@@ -166,6 +167,7 @@ export default function ClientLayout() {
                 />
               </form>
 
+              <ThemePickerButton />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="icon" className="relative rounded-full border-slate-200 bg-white" aria-label="Notifications">

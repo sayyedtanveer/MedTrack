@@ -40,7 +40,7 @@ export function ResponsiveDataList<T>({
     }
 
     return (
-      <div className={cn("rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500", className)}>
+      <div className={cn("rounded-3xl border border-dashed border-border bg-muted p-8 text-center text-sm text-muted-foreground", className)}>
         {emptyState ?? "No records found."}
       </div>
     )
@@ -54,9 +54,9 @@ export function ResponsiveDataList<T>({
         ))}
       </div>
 
-      <div className={cn("hidden overflow-x-auto rounded-3xl border border-slate-200/80 bg-white shadow-sm md:block", tableWrapperClassName)}>
+      <div className={cn("hidden overflow-x-auto rounded-3xl border border-border bg-card shadow-sm md:block", tableWrapperClassName)}>
         <table className={cn("w-full min-w-[720px] text-sm", tableClassName)}>
-          <thead className="bg-slate-50/90 text-left text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <thead className="bg-muted text-left text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             <tr>
               {columns.map((column) => (
                 <th key={column.key} className={cn("px-4 py-3", column.headerClassName)}>
@@ -65,20 +65,20 @@ export function ResponsiveDataList<T>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-border">
             {data.map((item, index) => {
               const key = getRowKey(item, index)
               return (
                 <tr
                   key={key}
                   className={cn(
-                    "transition-colors odd:bg-white even:bg-slate-50/50 hover:bg-blue-50/40",
+                    "transition-colors odd:bg-card even:bg-muted/50 hover:bg-primary/10",
                     onRowClick && "cursor-pointer"
                   )}
                   onClick={onRowClick ? () => onRowClick(item) : undefined}
                 >
                   {columns.map((column) => (
-                    <td key={`${key}-${column.key}`} className={cn("px-4 py-3 align-middle text-slate-700", column.className)}>
+                    <td key={`${key}-${column.key}`} className={cn("px-4 py-3 align-middle text-card-foreground", column.className)}>
                       {column.cell(item)}
                     </td>
                   ))}

@@ -2,6 +2,10 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
+import { initializeTheme } from '@/app/store/uiStore'
+
+const disposeTheme = initializeTheme()
+if (import.meta.hot) import.meta.hot.dispose(disposeTheme)
 
 // Native required validation considers whitespace a non-empty value.
 document.addEventListener('submit', (event) => {

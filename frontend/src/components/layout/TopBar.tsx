@@ -7,13 +7,11 @@ import {
   CloudOff,
   CloudSync,
   Key,
-  Laptop,
   LogOut,
   Menu,
-  Moon,
+  Palette,
   Search,
   Settings,
-  Sun,
   User as UserIcon,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -33,6 +31,8 @@ import { financeService } from "@/services/finance.service"
 import { useUIStore } from "@/app/store/uiStore"
 import { flattenNavItems, getVisibleNavItems } from "@/lib/constants"
 import { normalizeRole } from "@/lib/roles.config"
+import { ThemePicker } from "@/modules/settings/components/ThemePicker"
+import { themePresets } from "@/modules/settings/utils/themes"
 import ChangePasswordModal from "@/modules/auth/components/ChangePasswordModal"
 
 export function TopBar() {
@@ -40,10 +40,10 @@ export function TopBar() {
   const { role } = usePermissions()
   const navigate = useNavigate()
   const [showChangePassword, setShowChangePassword] = useState(false)
+  const [showAppearance, setShowAppearance] = useState(false)
   const {
     toggleSidebar,
     theme,
-    setTheme,
     pendingSyncCount,
     clearSyncQueue,
   } = useUIStore()
@@ -110,14 +110,6 @@ export function TopBar() {
     }
   }, [pendingSyncCount, clearSyncQueue])
 
-  // Apply theme to DOM whenever it changes
-  useEffect(() => {
-    const root = document.documentElement
-    const isDark =
-      theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
-    root.classList.toggle("dark", isDark)
-  }, [theme])
-
   const handleSearchSubmit = (event: FormEvent) => {
     event.preventDefault()
     const query = search.trim().toLowerCase()
@@ -145,7 +137,7 @@ export function TopBar() {
           </Button>
 
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-blue-600">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-primary">
               Operations Hub
             </p>
             <p className="truncate text-sm text-slate-500 sm:text-base">
@@ -271,23 +263,10 @@ export function TopBar() {
 
               <DropdownMenuSeparator />
 
-              <DropdownMenuLabel className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                Theme
-              </DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => setTheme("light")} className="py-2.5">
-                <Sun className="mr-2 h-4 w-4" />
-                <span>Light</span>
-                {theme === "light" && <span className="ml-auto text-xs text-blue-600">Active</span>}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTheme("dark")} className="py-2.5">
-                <Moon className="mr-2 h-4 w-4" />
-                <span>Dark</span>
-                {theme === "dark" && <span className="ml-auto text-xs text-blue-600">Active</span>}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTheme("system")} className="py-2.5">
-                <Laptop className="mr-2 h-4 w-4" />
-                <span>System</span>
-                {theme === "system" && <span className="ml-auto text-xs text-blue-600">Active</span>}
+              <DropdownMenuItem onSelect={() => setShowAppearance(true)} className="py-2.5">
+                <Palette className="mr-2 h-4 w-4" />
+                <span>Appearance</span>
+                <span className="ml-auto truncate text-xs text-muted-foreground">{themePresets.find(preset => preset.id === theme)?.name}</span>
               </DropdownMenuItem>
 
               <DropdownMenuSeparator />
@@ -299,6 +278,7 @@ export function TopBar() {
           </DropdownMenu>
         </div>
       </div>
+      <ThemePicker open={showAppearance} onOpenChange={setShowAppearance} />
       <ChangePasswordModal
         isOpen={showChangePassword}
         onClose={() => setShowChangePassword(false)}

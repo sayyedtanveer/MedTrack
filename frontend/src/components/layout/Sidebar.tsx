@@ -26,19 +26,12 @@ export function Sidebar() {
     return location.pathname === item.href || location.pathname.startsWith(`${item.href}/`)
   }
 
-  const getNavAccent = (item: NavItem) => {
-    if (item.href.startsWith("/finance")) return "from-blue-500 to-indigo-600"
-    if (item.href.startsWith("/reports")) return "from-violet-500 to-fuchsia-600"
-    if (item.href.startsWith("/inventory")) return "from-emerald-500 to-green-600"
-    return "from-blue-500 to-indigo-600"
-  }
-
-  const getIconShellClass = (item: NavItem, active: boolean, contextual = false, compact = false) =>
+  const getIconShellClass = (_item: NavItem, active: boolean, contextual = false, compact = false) =>
     cn(
       "flex shrink-0 items-center justify-center rounded-lg transition-all duration-200 group-hover:scale-105",
       compact ? "h-8 w-8" : "h-9 w-9",
       active
-        ? `bg-gradient-to-r ${getNavAccent(item)} text-white shadow-sm`
+        ? "erp-brand-gradient text-white shadow-sm"
         : contextual
           ? "bg-transparent text-slate-200"
           : "bg-transparent text-gray-400"
@@ -72,7 +65,7 @@ export function Sidebar() {
           {isSidebarOpen ? (
             <div className="flex w-full items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-blue-300/80">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.28em] erp-brand-label">
                   MedTrack ERP
                 </p>
                 <p className="truncate pt-1 text-lg font-semibold text-white">

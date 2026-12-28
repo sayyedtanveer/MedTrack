@@ -13,12 +13,12 @@ interface KPICardProps {
 export function KPICard({ data, href, tone = "primary" }: KPICardProps) {
   const toneClass =
     tone === "secondary"
-      ? "bg-gradient-to-br from-indigo-500 via-purple-500 to-indigo-600 border-indigo-400/50 shadow-indigo-500/20"
+      ? "erp-kpi-gradient-alt border-0"
       : tone === "soft"
-        ? "bg-gradient-to-br from-blue-400 via-cyan-400 to-blue-500 border-blue-400/50 shadow-blue-500/20"
+        ? "erp-kpi-gradient-soft border-0"
         : tone === "glass"
-          ? "bg-white/70 backdrop-blur-xl border-slate-200/60 shadow-slate-200/50 text-slate-900"
-          : "bg-gradient-to-br from-primary via-primary/90 to-primary/80 border-primary/50 shadow-primary/20"
+          ? "bg-card backdrop-blur-xl border-border text-card-foreground"
+          : "erp-kpi-gradient border-0"
 
   const content = (
     <Card className={cn(

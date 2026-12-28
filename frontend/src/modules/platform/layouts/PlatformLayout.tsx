@@ -10,7 +10,7 @@ export function PlatformLayout() {
 
   return (
     <>
-      <div className="flex min-h-screen w-full flex-col bg-background">
+      <div className="erp-workspace flex min-h-screen w-full flex-col">
         <PlatformSidebar />
 
         <div
