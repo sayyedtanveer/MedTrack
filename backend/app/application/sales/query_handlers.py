@@ -138,11 +138,20 @@ class ListAllOrdersQueryHandler:
 
     async def handle(self, query: ListAllOrdersQuery):
         """List all orders."""
+        filters = {}
+        if query.search:
+            filters = {
+                "search": query.search,
+                "client_id": query.client_id,
+                "start_date": query.start_date,
+                "end_date": query.end_date,
+            }
         orders = await self.order_repo.find_all(
             tenant_id=query.tenant_id,
             status=query.status,
             limit=query.limit,
             offset=query.offset,
+            **filters,
         )
         return [o.to_dict() for o in orders]
 

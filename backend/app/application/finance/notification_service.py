@@ -194,17 +194,19 @@ class NotificationService:
         if unread_only:
             q = q.where(NotificationModel.is_read == False)
 
-        count_q = select(func.count()).select_from(q.subquery())
-        total = (await self.session.execute(count_q)).scalar()
-
-        unread_q = select(func.count()).where(
-            NotificationModel.tenant_id == tenant_id,
-            NotificationModel.user_id == user_id,
-            NotificationModel.is_read == False,
+        counts = await self.session.execute(
+            select(
+                func.count(),
+                func.count().filter(NotificationModel.is_read.is_(False)),
+            ).where(
+                NotificationModel.tenant_id == tenant_id,
+                NotificationModel.user_id == user_id,
+            )
         )
-        unread_count = (await self.session.execute(unread_q)).scalar()
+        total_count, unread_count = counts.one()
+        total = unread_count if unread_only else total_count
 
-        q = q.order_by(NotificationModel.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        q = q.order_by(NotificationModel.created_at.desc(), NotificationModel.id.desc()).offset((page - 1) * page_size).limit(page_size)
         result = await self.session.execute(q)
 
         return {

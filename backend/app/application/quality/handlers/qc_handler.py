@@ -333,18 +333,9 @@ class QCHandler:
             WorkOrderMaterialModel.work_order_id == command.work_order_id,
         )
         wo_materials = (await self._session.execute(wo_materials_stmt)).scalars().all()
-        if scrap_quantity > 0:
-            from backend.app.application.manufacturing.services.inventory_service import InventoryService
-
-            inventory = self._inventory or InventoryService(self._session)
-            await inventory.reject_stock(
-                tenant_id=command.tenant_id,
-                material_id=wo_model.product_id,
-                quantity=scrap_quantity,
-                work_order_id=command.work_order_id,
-                created_by=command.inspector_id,
-                reason=command.scrap_reason,
-            )
+        # No finished goods exist in inventory before QC approval. Deducting
+        # scrap here would remove unrelated available FG and double-count loss.
+        # The WO's scrap quantity and notes record the rejected output.
         for wom in wo_materials:
             await self._inventory.cancel_work_order_reservation(
                 tenant_id=command.tenant_id,

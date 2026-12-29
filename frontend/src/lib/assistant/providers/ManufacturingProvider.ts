@@ -2,28 +2,46 @@ import { AssistantGuidance, IAssistantProvider, AssistantAction, AssistantBlocke
 import { buildManufacturingProgress } from '../definitions/ManufacturingWorkflow';
 
 interface ManufacturingConditions {
-  canAllocateMaterials: boolean;
+  availability: 'ready' | 'shortage' | 'unknown';
   blockers: AssistantBlocker[];
 }
 
-export class ManufacturingProvider implements IAssistantProvider<any> {
-  canHandle(entity: any): boolean {
-    return entity && entity.type !== 'qc_batch' && 'id' in entity &&
+interface ManufacturingOrder {
+  id: string;
+  status: string;
+  wo_number?: string;
+  work_order_number?: string;
+  produced_quantity?: number | string;
+  hold_reason?: string | null;
+  sales_order_id?: string | null;
+  job_cards?: { status: string }[];
+  materials?: {
+    required_quantity: number | string;
+    allocated_quantity?: number | string;
+    available_quantity?: number | string;
+    shortage_quantity?: number | string | null;
+  }[];
+}
+
+export class ManufacturingProvider implements IAssistantProvider<ManufacturingOrder> {
+  canHandle(entity: unknown): boolean {
+    return !!entity && typeof entity === 'object' && (!('type' in entity) || entity.type !== 'qc_batch') && 'id' in entity &&
       ('wo_number' in entity || 'work_order_number' in entity) && 'produced_quantity' in entity;
   }
 
-  private evaluateConditions(workOrder: any): ManufacturingConditions {
+  private evaluateConditions(workOrder: ManufacturingOrder): ManufacturingConditions {
     const blockers: AssistantBlocker[] = [];
-
-    // Evaluate material allocation possibility
-    // If all materials have available_quantity >= required_quantity
     const materials = workOrder.materials || [];
-    const canAllocateMaterials = materials.every((m: any) => 
-      (m.allocated_quantity || 0) >= m.required_quantity || 
-      (m.available_quantity || 0) >= (m.required_quantity - (m.allocated_quantity || 0))
-    );
+    const materialChecks = materials.map(material => {
+      if (material.shortage_quantity != null) return Number(material.shortage_quantity) <= 0;
+      const remaining = Number(material.required_quantity) - Number(material.allocated_quantity ?? 0);
+      if (remaining <= 0) return true;
+      return material.available_quantity != null ? Number(material.available_quantity) >= remaining : null;
+    });
+    const availability = materialChecks.includes(false) ? 'shortage'
+      : materialChecks.length > 0 && materialChecks.every(check => check === true) ? 'ready' : 'unknown';
 
-    if (workOrder.status === 'RELEASED' && !canAllocateMaterials) {
+    if ((workOrder.status === 'RELEASED' || workOrder.status === 'MATERIAL_PENDING') && availability === 'shortage') {
       blockers.push({
         type: 'Material Shortage',
         reason: 'Insufficient stock to fulfill all BOM requirements.',
@@ -48,12 +66,12 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
     }
 
     return {
-      canAllocateMaterials,
+      availability,
       blockers
     };
   }
 
-  getGuidance(workOrder: any): AssistantGuidance | null {
+  getGuidance(workOrder: ManufacturingOrder): AssistantGuidance | null {
     if (!workOrder) return null;
 
     const orderNumber = workOrder.wo_number || workOrder.work_order_number || '';
@@ -76,13 +94,26 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
         break;
 
       case 'RELEASED':
+        guidance = {
+          currentStage: 'Materials',
+          completedStages: ['planning'],
+          recommendedAction: `Review the material request for ${orderNumber}`,
+          reason: 'The work order has been released. Review the warehouse material request before allocation.',
+          priority: 'medium',
+          progress: buildManufacturingProgress('materials', ['planning']),
+          actionId: AssistantAction.REVIEW_BLOCKERS,
+          route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id },
+        };
+        break;
       case 'MATERIAL_PENDING':
-        if (conditions.canAllocateMaterials) {
+        if (conditions.availability !== 'shortage') {
           guidance = {
             currentStage: 'Materials Ready',
             completedStages: ['planning'],
             recommendedAction: `Allocate Materials for ${orderNumber}`,
-            reason: `All required materials for ${orderNumber} are available in inventory. Allocate them to reserve the stock.`,
+            reason: conditions.availability === 'ready'
+              ? 'The work order has no reported material shortages. Allocate the required stock.'
+              : 'Review material availability on the work order, then allocate the stock when it is ready.',
             priority: 'high',
             progress: buildManufacturingProgress('materials', ['planning']),
             actionId: AssistantAction.ALLOCATE_MATERIALS,
@@ -104,59 +135,85 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
         break;
 
       case 'MATERIAL_RESERVED':
+        guidance = {
+          currentStage: 'Materials Reserved',
+          completedStages: ['planning'],
+          recommendedAction: `Issue reserved materials for ${orderNumber}`,
+          reason: 'Use the issue controls in the work order’s Materials table before starting production.',
+          priority: 'high',
+          progress: buildManufacturingProgress('materials', ['planning']),
+          actionId: AssistantAction.ISSUE_MATERIALS,
+          route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id },
+        };
+        break;
       case 'MATERIAL_ISSUED':
         guidance = {
           currentStage: 'Materials Ready',
           completedStages: ['planning'],
-          recommendedAction: `Start Production on ${orderNumber}`,
-          reason: `Materials have been issued for ${orderNumber}. The shop floor can begin manufacturing.`,
+          recommendedAction: workOrder.job_cards?.length
+            ? `Start the first job card for ${orderNumber}`
+            : `Start Production on ${orderNumber}`,
+          reason: workOrder.job_cards?.length
+            ? 'Materials have been issued. Start the next operation from the Job Cards tab.'
+            : 'Materials have been issued. Use Start Production to begin manufacturing.',
           priority: 'high',
           progress: buildManufacturingProgress('materials', ['planning']),
           actionId: AssistantAction.START_PRODUCTION,
-          pulseActionId: 'start',
+          pulseActionId: workOrder.job_cards?.length ? undefined : 'start',
           route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id }
         };
         break;
 
       case 'IN_PRODUCTION':
-      case 'IN_PROGRESS':
-        if (conditions.blockers.length === 0) {
-          guidance = {
-            currentStage: 'Production',
-            completedStages: ['planning', 'materials'],
-            recommendedAction: `Complete Production for ${orderNumber}`,
-            reason: `Production of ${orderNumber} is running smoothly. Log your output when finished to trigger QC.`,
-            priority: 'medium',
-            progress: buildManufacturingProgress('production', ['planning', 'materials']),
-            actionId: AssistantAction.COMPLETE_PRODUCTION,
-            pulseActionId: 'complete',
-            route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id }
-          };
-        } else {
-          guidance = {
-            currentStage: 'Production',
-            completedStages: ['planning', 'materials'],
-            recommendedAction: `Review Blockers for ${orderNumber}`,
-            reason: `Production of ${orderNumber} cannot continue due to active blockers.`,
-            priority: 'critical',
-            progress: buildManufacturingProgress('production', ['planning', 'materials']),
-            actionId: AssistantAction.REVIEW_BLOCKERS,
-            route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id }
-          };
-        }
+      case 'IN_PROGRESS': {
+        const pendingOperations = workOrder.job_cards?.some(card => card.status !== 'DONE');
+        const canSubmitQc = !pendingOperations && Number(workOrder.produced_quantity) > 0;
+        guidance = {
+          currentStage: 'Production',
+          completedStages: ['planning', 'materials'],
+          recommendedAction: pendingOperations ? `Continue job cards for ${orderNumber}`
+            : canSubmitQc ? `Submit ${orderNumber} for QC` : `Record production output for ${orderNumber}`,
+          reason: pendingOperations ? 'Record output and complete the remaining operations before submitting for QC.'
+            : canSubmitQc ? 'Output has been recorded and the required job cards are complete.'
+            : 'Enter the quantity produced before submitting for QC.',
+          priority: 'medium',
+          progress: buildManufacturingProgress('production', ['planning', 'materials']),
+          actionId: AssistantAction.COMPLETE_PRODUCTION,
+          pulseActionId: canSubmitQc ? 'submit_qc' : undefined,
+          route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id }
+        };
         break;
+      }
 
       case 'PRODUCTION_HOLD':
       case 'REWORK':
         guidance = {
           currentStage: 'Production',
           completedStages: ['planning', 'materials'],
-          recommendedAction: `Resume Production on ${orderNumber}`,
-          reason: `Resolve the blockers on ${orderNumber} to resume normal operations.`,
+          recommendedAction: workOrder.status === 'REWORK'
+            ? `Start Rework Production on ${orderNumber}`
+            : `Resume Production on ${orderNumber}`,
+          reason: workOrder.status === 'REWORK'
+            ? 'Review the failed inspection and use Start Rework Production when ready.'
+            : 'Review the hold reason and resume production after resolving the blocker.',
           priority: 'high',
           progress: buildManufacturingProgress('production', ['planning', 'materials']),
           actionId: AssistantAction.RESUME_PRODUCTION,
+          pulseActionId: workOrder.status === 'REWORK' ? 'start_rework' : 'resume',
           route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id }
+        };
+        break;
+
+      case 'QC_REJECTED':
+        guidance = {
+          currentStage: 'Quality',
+          completedStages: ['planning', 'materials', 'production'],
+          recommendedAction: `Review the quality rejection for ${orderNumber}`,
+          reason: 'Use the inspection findings to decide whether to send the batch to rework or scrap it.',
+          priority: 'high',
+          progress: buildManufacturingProgress('quality', ['planning', 'materials', 'production']),
+          actionId: AssistantAction.REVIEW_BLOCKERS,
+          route: { module: 'Manufacturing', destination: 'WorkOrderDetail', id: workOrder.id },
         };
         break;
 
@@ -217,8 +274,8 @@ export class ManufacturingProvider implements IAssistantProvider<any> {
         guidance = {
           currentStage: 'Completed',
           completedStages: ['planning', 'materials', 'production', 'quality', 'finished_goods'],
-          recommendedAction: 'Go Back',
-          reason: 'This work order is closed and fully costed.',
+          recommendedAction: 'Review the work order history',
+          reason: workOrder.status === 'CLOSED' ? 'This work order is closed.' : 'This work order is complete.',
           priority: 'info',
           progress: buildManufacturingProgress('completed', ['planning', 'materials', 'production', 'quality', 'finished_goods']),
           actionId: AssistantAction.GO_BACK

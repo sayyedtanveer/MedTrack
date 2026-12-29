@@ -261,6 +261,7 @@ export const financeService = {
     status?: string
     client_id?: string
     overdue_only?: boolean
+    search?: string
     page?: number
     page_size?: number
   }) {
@@ -326,6 +327,7 @@ export const financeService = {
   async listSupplierInvoices(params?: {
     status?: string
     supplier_id?: string
+    search?: string
     page?: number
     page_size?: number
   }) {

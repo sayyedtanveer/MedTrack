@@ -496,3 +496,6 @@ async def test_qc_reject_scrap_path(
     wo = await db_session.get(WorkOrderModel, wo_id)
     await db_session.refresh(wo)
     assert wo.status in (WorkOrderStatus.CLOSED.value, WorkOrderStatus.REJECTED.value)
+    assert Decimal(str(wo.scrap_quantity)) == Decimal("100")
+    await db_session.refresh(fg_material)
+    assert Decimal(str(fg_material.current_stock)) == initial_stock

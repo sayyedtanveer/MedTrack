@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import nullcontext
+import time
 from typing import Optional
 
 from fastapi import Depends, HTTPException, Request, status
@@ -37,7 +39,6 @@ async def get_current_user_payload(
                     "path": request.url.path,
                     "method": request.method,
                     "has_auth_header": "authorization" in (k.lower() for k in request.headers.keys()),
-                    "all_headers": {k: (v[:20] + "..." if len(v) > 20 else v) for k, v in request.headers.items()},
                 }
             )
             raise HTTPException(
@@ -68,13 +69,16 @@ async def get_current_user_payload(
     user_role = payload.get("role", "viewer")
     
     # Check tenant status to enforce API access policies (e.g. suspension)
-    if tenant_id:
+    if tenant_id and getattr(request.state, "checked_tenant_id", None) != tenant_id:
         try:
             tid = uuid.UUID(tenant_id)
-            async with container.session_factory() as session:
+            # A route may provide its own request-local session before auth.
+            # Reuse its checked-out connection instead of opening a second one.
+            shared_session = getattr(request.state, "auth_db_session", None)
+            session_context = nullcontext(shared_session) if shared_session is not None else container.session_factory()
+            async with session_context as session:
                 from sqlalchemy import select
                 from backend.app.infrastructure.persistence.models.tenant_model import TenantModel
-                import time
                 
                 t_start = time.perf_counter()
                 stmt = select(TenantModel.status).where(
@@ -97,8 +101,11 @@ async def get_current_user_payload(
                     raise HTTPException(status_code=403, detail="Account rejected. API access denied.")
                 if status_str == "pending":
                     raise HTTPException(status_code=403, detail="Account pending approval.")
-        except ValueError:
-            pass # Invalid UUID handled later
+                if status_str != "active":
+                    raise HTTPException(status_code=403, detail="Account inactive. API access denied.")
+                request.state.checked_tenant_id = tenant_id
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise HTTPException(status_code=401, detail="Invalid tenant claim") from exc
             
     
     # Populate context vars used across async tasks and logging

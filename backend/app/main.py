@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import Depends, FastAPI, Request
 from backend.app.interfaces.api.form_validation import validate_form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.core.logging import configure_logging
@@ -119,7 +119,6 @@ def create_application() -> FastAPI:
     app.add_middleware(ErrorLoggingMiddleware)  # ✅ NEW: Centralized error capture + logging
     app.add_middleware(CorrelationIdMiddleware)  # ✅ NEW: X-Request-ID tracing (Req 41.2)
     from backend.app.interfaces.api.v1.middleware.timing_middleware import TimingMiddleware
-    app.add_middleware(TimingMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)  # ✅ Security headers for production hardening
 
     # Rate limiting (SlowAPI)
@@ -140,6 +139,7 @@ def create_application() -> FastAPI:
     app.add_middleware(AuditMiddleware)
     app.add_middleware(TenantMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
+    app.add_middleware(TimingMiddleware)
 
     # ── Static file serving for uploads ──────────────
     import os
@@ -180,6 +180,14 @@ def create_application() -> FastAPI:
             "environment": settings.environment,
             "version": settings.app_version,
         }
+
+    @app.get("/", include_in_schema=False)
+    async def root():
+        return {"name": settings.app_name, "status": "ok"}
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon() -> Response:
+        return Response(status_code=204)
 
     return app
 

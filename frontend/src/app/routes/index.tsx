@@ -29,6 +29,7 @@ const SystemMapPage = lazy(() => import("@/modules/dashboard/pages/SystemMapPage
 const ActivityLogPage = lazy(() => import("@/modules/audit/pages/ActivityLogPage"))
 const StorekeeperDashboardPage = lazy(() => import("@/modules/inventory/pages/StorekeeperDashboardPage"))
 const QCDashboardPage = lazy(() => import("@/modules/quality/pages/QCDashboardPage"))
+const AssistantManagementPage = lazy(() => import("@/modules/assistant/pages/AssistantManagementPage"))
 
 // Error fallback component
 const RouteErrorFallback = () => (
@@ -105,6 +106,7 @@ export const router = createBrowserRouter([
           ...financeRoutes,
           ...mrpRoutes,
           ...settingsRoutes,
+          { path: "settings/assistant", element: <Suspense fallback={<PageLoading />}><AssistantManagementPage /></Suspense> },
           ...deliveryRoutes,
           ...reportsRoutes,
           { path: "403", element: <ForbiddenPage /> },

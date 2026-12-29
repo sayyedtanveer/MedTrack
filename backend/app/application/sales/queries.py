@@ -67,6 +67,10 @@ class ListAllOrdersQuery:
     status: str | None = None
     limit: int = 50
     offset: int = 0
+    search: str | None = None
+    client_id: UUID | None = None
+    start_date: date | None = None
+    end_date: date | None = None
 
 
 @dataclass(frozen=True)

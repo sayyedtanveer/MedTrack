@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
 import { supplyChainApi, type MaterialRequest } from "@/services/supply-chain.service"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -6,15 +7,17 @@ import { useToast } from "@/hooks/use-toast"
 
 export default function MaterialRequestsPage() {
   const { toast } = useToast()
+  const [params] = useSearchParams()
+  const requestId = params.get("request") || undefined
   const [rows, setRows] = useState<MaterialRequest[]>([])
   const [running, setRunning] = useState(false)
 
   const load = () =>
-    supplyChainApi.listMaterialRequests().then((r) => setRows(r.data))
+    supplyChainApi.listMaterialRequests({ request_id: requestId }).then((r) => setRows(r.data))
 
   useEffect(() => {
     load().catch(() => toast({ title: "Failed to load requests", variant: "destructive" }))
-  }, [toast])
+  }, [requestId, toast])
 
   const runMrp = async () => {
     setRunning(true)
@@ -42,6 +45,7 @@ export default function MaterialRequestsPage() {
           {running ? "Running…" : "Run MRP"}
         </Button>
       </div>
+      {requestId && <Link className="text-sm underline" to="/procurement/mrp">Show all requests</Link>}
       <Table>
         <TableHeader>
           <TableRow>

@@ -11,9 +11,13 @@ import { BarcodeScannerModal } from "@/components/barcode/BarcodeScannerModal"
 import { Toaster } from "@/components/ui/toaster"
 import { OfflineIndicator } from "@/components/offline/OfflineIndicator"
 import { InstallPrompt } from "@/components/pwa/InstallPrompt"
+import { useAuth } from "@/hooks/useAuth"
+import { SmartAssistant } from "@/modules/assistant/components/SmartAssistant"
 import { cn } from "@/lib/utils"
 
 export default function DefaultLayout() {
+  const { user } = useAuth()
+  const role = user?.role?.toLowerCase()
   const { isSidebarOpen } = useUIStore()
   const [scannerOpen, setScannerOpen] = useState(false)
 
@@ -48,6 +52,7 @@ export default function DefaultLayout() {
       <OfflineIndicator />
       <BottomNavigation />
       <InstallPrompt />
+      {user && role !== "client" && role !== "supplier" && <SmartAssistant key={`${user.id}:${role}`} />}
       
       {/* Floating Action Button - Barcode Scanner */}
       <FloatingActionButton

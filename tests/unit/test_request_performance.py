@@ -44,10 +44,10 @@ async def test_query_metrics_include_child_task_and_reset_each_request(caplog):
             responses = await asyncio.gather(client.get("/queries/2"), client.get("/queries/1"))
             assert all(response.status_code == 200 for response in responses)
         logs = [record.getMessage() for record in caplog.records if record.name == "performance_profiler"]
-        assert any("/queries/2" in log and "Query Count         : 2" in log for log in logs)
-        assert any("/queries/1" in log and "Query Count         : 1" in log for log in logs)
-        assert all("Connection Checkouts: 1" in log for log in logs)
-        assert all("Payload Size        : unknown" not in log for log in logs)
+        assert any("/queries/2" in log and "query_count=2" in log for log in logs)
+        assert any("/queries/1" in log and "query_count=1" in log for log in logs)
+        assert all("checkouts=1 " in log for log in logs)
+        assert all("payload_bytes=11 " in log for log in logs)
     finally:
         await engine.dispose()
 
