@@ -16,6 +16,7 @@ import { workflowHelp } from "../services/workflowHelp"
 import { analyzePrompt, createPromptHint, getContextualSuggestions } from "../services/promptEnhancer"
 import { parseQuery, toApiCommand } from "../services/intelligentQueryParser"
 import { parseAdvanced } from "../services/advancedQueryParser"
+import { parseSuperSmart } from "../services/superSmartParser"
 import { chatMemory } from "../services/chatMemoryManager"
 import { SiriOrb } from "./SiriOrb"
 import type { AssistantAction, AssistantResponse, CommandContext, SearchResult } from "../types/assistantTypes"
@@ -210,7 +211,116 @@ export function SmartAssistant(): ReactNode {
     const text = draft.trim()
     if (!text || inFlight.current) return
     
-    // Step 1: Parse query with ADVANCED parser (handles lakhs of patterns)
+    // Step 1: Use SUPER SMART parser (handles Hindi/Hinglish perfectly)
+    const superParsed = parseSuperSmart(text)
+    
+    console.log("🧠 Super Smart Parse:", superParsed)
+    
+    // Step 2: If high confidence, try DIRECT DATABASE QUERY
+    if (superParsed.confidence === "high" && (superParsed.intent === "count" || superParsed.intent === "list")) {
+      if (superParsed.entity !== "unknown") {
+        void perform(async () => {
+          try {
+            // Call NEW dynamic query endpoint
+            const dbResult = await assistantApi.dynamicQuery(
+              superParsed.intent,
+              superParsed.entity,
+              {}
+            )
+            
+            append({ source: "user", text })
+            
+            if (superParsed.intent === "count") {
+              const reply = `✅ ${superParsed.interpretation}\n\n**Total: ${dbResult.count || 0}** ${superParsed.entity.replace("_", " ")}s`
+              append({
+                source: "assistant",
+                text: reply
+              })
+            } else {
+              const items = dbResult.results.slice(0, 10).map((r: any, i: number) => 
+                `${i + 1}. ${r.code || r.name || r.id || 'Item'} ${r.status ? `(${r.status})` : ''}`
+              ).join("\n")
+              
+              const reply = `✅ ${superParsed.interpretation}\n\n**Found ${dbResult.count}** (showing top ${Math.min(dbResult.results.length, 10)}):\n\n${items}`
+              append({
+                source: "assistant",
+                text: reply
+              })
+            }
+            
+            setDraft("")
+            return
+          } catch (error) {
+            console.error("Dynamic query failed:", error)
+            append({ source: "user", text })
+            append({
+              source: "assistant",
+              text: `❌ Sorry, couldn't fetch data. Error: ${extractErrorMessage(error)}`
+            })
+            setDraft("")
+            return
+          }
+        })
+        return
+      }
+    }
+    
+    // Step 3: Medium confidence - show interpretation and try database
+    if (superParsed.confidence === "medium" && superParsed.entity !== "unknown") {
+      append({ source: "user", text })
+      append({
+        source: "assistant",
+        text: `💡 I think you mean: "${superParsed.interpretation}"\n\nLet me try...`
+      })
+      
+      // Try the query
+      void perform(async () => {
+        try {
+          const dbResult = await assistantApi.dynamicQuery(
+            superParsed.intent,
+            superParsed.entity,
+            {}
+          )
+          
+          if (superParsed.intent === "count") {
+            append({
+              source: "assistant",
+              text: `**Total: ${dbResult.count || 0}** ${superParsed.entity.replace("_", " ")}s`
+            })
+          } else {
+            const items = dbResult.results.slice(0, 5).map((r: any, i: number) => 
+              `${i + 1}. ${r.code || r.name || 'Item'}`
+            ).join("\n")
+            append({
+              source: "assistant",
+              text: `Found ${dbResult.count}:\n\n${items}`
+            })
+          }
+        } catch (error) {
+          append({
+            source: "assistant",
+            text: `Could not fetch. Try being more specific: "kitne work orders hain?" or "show all BOMs"`
+          })
+        }
+      })
+      setDraft("")
+      return
+    }
+    
+    // Step 4: Low confidence - provide helpful suggestions
+    if (superParsed.confidence === "low") {
+      const contextSuggestions = getContextualSuggestions(pathname, currentWorkOrder, bomContext)
+      
+      append({ source: "user", text })
+      append({ 
+        source: "assistant", 
+        text: `❓ I didn't quite understand. Try asking:\n\n${contextSuggestions.slice(0, 5).join("\n")}\n\nOr try: "work order kitne hain?", "show all materials", "total BOMs"`
+      })
+      setDraft("")
+      return
+    }
+    
+    // Fallback to old advanced parser
     const parsed = parseAdvanced(text)
     
     // Step 2: Try DIRECT DATABASE QUERY for count/list intents
