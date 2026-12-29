@@ -94,3 +94,12 @@ $env:ASSISTANT_VOICE_MODEL_DIR = (Resolve-Path ./storage/assistant-voice).Path
 ```
 
 The web page needs HTTPS or localhost to request a microphone. Choose a language, start recording, then tap the microphone again when finished. The assistant fills the command field so you can review it before sending it.
+
+## Isolated staging verification, 29 December 2026
+
+- The local staging branch merges the pending assistant changes with main at `3ce4f88`. No production deployment or live database access was performed.
+- Backend suite passed 435 tests, with 9 skipped and 1 expected failure. Frontend suite passed 182 tests in 27 files. TypeScript and the production frontend build passed.
+- A fresh, loopback-only PostgreSQL 17.5 test database was stamped at the prerequisite revision and upgraded to `20261228_1900`. The assistant table was present afterward. This does not verify upgrading from an arbitrary older installation.
+- The PostgreSQL guided-transaction test passed for persisted sales, purchase and work orders, BOM versions, component costs, permission denial and tenant isolation.
+- In Chrome, microphone permission, recording, server transcription and insertion into the command field worked. Ambient audio produced an unrelated transcript, so spoken-command accuracy remains unverified. Browser speech synthesis reported completion for a reply. Physical speaker output was not independently verified.
+- Verification used local staging. No hosted staging deployment was made.
