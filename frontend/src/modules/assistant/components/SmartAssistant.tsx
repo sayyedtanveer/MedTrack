@@ -14,6 +14,7 @@ import { assistantDestinations, findGuideTargets, searchErp } from "../services/
 import { workOrderGuidance, workOrderPageId } from "../services/workOrderGuidance"
 import { workflowHelp } from "../services/workflowHelp"
 import { analyzePrompt, createPromptHint, getContextualSuggestions } from "../services/promptEnhancer"
+import { parseQuery, toApiCommand } from "../services/intelligentQueryParser"
 import type { AssistantAction, AssistantResponse, CommandContext, SearchResult } from "../types/assistantTypes"
 
 interface Message {
@@ -51,6 +52,16 @@ export function SmartAssistant(): ReactNode {
   useEffect(() => {
     if (open && thread.current) thread.current.scrollTop = thread.current.scrollHeight
   }, [busy, messages, open])
+
+  // Auto-greet when dialog opens
+  useEffect(() => {
+    if (open && voice.canSpeak && voice.readRepliesEnabled && messages.length === 0) {
+      // Speak greeting when dialog opens
+      setTimeout(() => {
+        voice.speak("नमस्ते! Ask your query. You can speak or type.")
+      }, 500)
+    }
+  }, [open, voice, messages.length])
 
   function append(message: Omit<Message, "id">): void {
     const id = ++nextId.current
@@ -183,11 +194,32 @@ export function SmartAssistant(): ReactNode {
     const text = draft.trim()
     if (!text || inFlight.current) return
     
-    // Analyze prompt for vagueness
-    const analysis = analyzePrompt(text)
+    // Step 1: Parse query intelligently
+    const parsed = parseQuery(text)
     
-    // If prompt is too vague, show helpful hint instead of sending to backend
-    if (analysis.needsClarification && analysis.confidence === "low" && text.length < 5) {
+    // Step 2: If query needs clarification, provide smart suggestions
+    if (parsed.needsData && parsed.confidence < 0.6) {
+      const contextSuggestions = getContextualSuggestions(pathname, currentWorkOrder, bomContext)
+      
+      append({ source: "user", text })
+      append({ 
+        source: "assistant", 
+        text: `I understood you want to ${parsed.intent.replace("_", " ")}, but I need more details:\n\n${parsed.suggestedQuery}\n\nTry:\n${contextSuggestions.slice(0, 3).join("\n")}`
+      })
+      setDraft("")
+      return
+    }
+    
+    // Step 3: Convert parsed query to better API command if confidence is medium
+    const enhancedText = parsed.confidence > 0.5 && parsed.confidence < 0.9
+      ? toApiCommand(parsed)
+      : text
+    
+    // Step 4: Analyze for vagueness as fallback
+    const analysis = analyzePrompt(enhancedText)
+    
+    // Step 5: If still too vague after enhancement, show hints
+    if (analysis.needsClarification && analysis.confidence === "low" && enhancedText.length < 5) {
       const contextSuggestions = getContextualSuggestions(pathname, currentWorkOrder, bomContext)
       const hint = createPromptHint(analysis, contextSuggestions)
       
@@ -200,14 +232,24 @@ export function SmartAssistant(): ReactNode {
       return
     }
     
+    // Step 6: Send to backend
     void perform(async () => {
-      const reply = await assistantApi.command(text, {
+      const reply = await assistantApi.command(enhancedText, {
         ...context,
         ...(currentWorkOrder && { current_work_order_id: currentWorkOrder }),
         ...((bomContext.bomId || bomContext.productId) && { catalog_context: true }),
       })
       append({ source: "user", text })
       setDraft("")
+      
+      // Show parsing confidence if medium
+      if (parsed.confidence > 0.4 && parsed.confidence < 0.8) {
+        append({
+          source: "assistant",
+          text: `💡 I interpreted: "${parsed.suggestedQuery}"`
+        })
+      }
+      
       await handleResponse(reply)
     })
   }
@@ -457,15 +499,17 @@ export function SmartAssistant(): ReactNode {
               disabled={busy || voice.voicePending} 
               aria-pressed={voice.listening}
               onClick={voice.toggleListening}
-              aria-label={voice.openingMicrophone ? "Cancel opening microphone" : voice.listening ? "Stop listening" : "Start voice input"}
+              aria-label={voice.openingMicrophone ? "Opening microphone..." : voice.listening ? "Stop listening (tap to finish)" : "Start voice input"}
               className={`shrink-0 transition-all ${
                 voice.listening || voice.openingMicrophone
-                  ? "animate-pulse border-red-500 bg-red-50 text-red-600 shadow-lg hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400"
+                  ? "animate-pulse border-red-500 bg-red-500 text-white shadow-lg hover:bg-red-600 dark:bg-red-600 dark:text-white"
                   : "border-blue-300 text-blue-600 shadow-sm hover:bg-blue-50 hover:shadow-md dark:border-blue-700 dark:text-blue-400"
               }`}
             >
-              {voice.listening || voice.openingMicrophone ? (
-                <MicOff className="h-5 w-5 animate-pulse" />
+              {voice.listening ? (
+                <Mic className="h-5 w-5 animate-pulse" />
+              ) : voice.openingMicrophone ? (
+                <Mic className="h-5 w-5 animate-spin" />
               ) : (
                 <Mic className="h-5 w-5" />
               )}
