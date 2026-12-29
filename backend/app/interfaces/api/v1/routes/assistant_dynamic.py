@@ -10,11 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.infrastructure.persistence.models.bom_models import BOMModel
-from backend.app.infrastructure.persistence.models.manufacturing_models import WorkOrderModel
-from backend.app.infrastructure.persistence.models.inventory_models import MaterialModel
+from backend.app.infrastructure.persistence.models.bom_model import BOMModel
+from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderModel
+from backend.app.infrastructure.persistence.models.material_model import MaterialModel
 from backend.app.infrastructure.persistence.models.sales_models import SalesOrderModel
-from backend.app.infrastructure.persistence.models.procurement_model import PurchaseOrderModel
+from backend.app.infrastructure.persistence.models.purchase_order_model import PurchaseOrderModel
 from backend.app.interfaces.api.v1.dependencies.auth import get_current_tenant_id
 from backend.app.interfaces.api.v1.dependencies.session import get_db_session
 from pydantic import BaseModel, Field
