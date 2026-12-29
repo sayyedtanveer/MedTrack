@@ -13,6 +13,7 @@ import { bomDetails, bomPageContext } from "../services/bomDetails"
 import { assistantDestinations, findGuideTargets, searchErp } from "../services/erpActions"
 import { workOrderGuidance, workOrderPageId } from "../services/workOrderGuidance"
 import { workflowHelp } from "../services/workflowHelp"
+import { analyzePrompt, createPromptHint, getContextualSuggestions } from "../services/promptEnhancer"
 import type { AssistantAction, AssistantResponse, CommandContext, SearchResult } from "../types/assistantTypes"
 
 interface Message {
@@ -181,6 +182,24 @@ export function SmartAssistant(): ReactNode {
     event.preventDefault()
     const text = draft.trim()
     if (!text || inFlight.current) return
+    
+    // Analyze prompt for vagueness
+    const analysis = analyzePrompt(text)
+    
+    // If prompt is too vague, show helpful hint instead of sending to backend
+    if (analysis.needsClarification && analysis.confidence === "low" && text.length < 5) {
+      const contextSuggestions = getContextualSuggestions(pathname, currentWorkOrder, bomContext)
+      const hint = createPromptHint(analysis, contextSuggestions)
+      
+      append({ source: "user", text })
+      append({ 
+        source: "assistant", 
+        text: hint || "Could you be more specific? Try asking about work orders, inventory, sales, or BOMs."
+      })
+      setDraft("")
+      return
+    }
+    
     void perform(async () => {
       const reply = await assistantApi.command(text, {
         ...context,
