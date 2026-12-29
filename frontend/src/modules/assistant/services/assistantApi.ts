@@ -39,6 +39,26 @@ export const assistantApi = {
     return response.data
   },
 
+  /**
+   * NEW: Dynamic database query endpoint
+   * Handles queries like "kitne BOMs hai?"
+   */
+  async dynamicQuery(intent: string, entity: string, filters: Record<string, any> = {}): Promise<{
+    intent: string
+    entity: string
+    count?: number
+    results: any[]
+    total_available?: number
+  }> {
+    const response = await apiClient.post(`${base}/query`, {
+      intent,
+      entity,
+      filters,
+      limit: 100,
+    })
+    return response.data
+  },
+
   async administration(): Promise<AssistantAdmin> {
     const response = await apiClient.get<AssistantAdmin>(`${base}/admin`)
     return response.data

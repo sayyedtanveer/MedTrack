@@ -211,7 +211,41 @@ export function SmartAssistant(): ReactNode {
     // Step 1: Parse query with ADVANCED parser (handles lakhs of patterns)
     const parsed = parseAdvanced(text)
     
-    // Step 2: If query needs clarification, provide smart suggestions
+    // Step 2: Try DIRECT DATABASE QUERY for count/list intents
+    if (parsed.intent === "count" || parsed.intent === "list") {
+      const entity = parsed.entities.entity || parsed.entities.type
+      
+      if (entity) {
+        void perform(async () => {
+          try {
+            // Call NEW dynamic query endpoint
+            const dbResult = await assistantApi.dynamicQuery(parsed.intent, entity, parsed.entities)
+            
+            append({ source: "user", text })
+            
+            if (parsed.intent === "count") {
+              append({
+                source: "assistant",
+                text: `Total ${entity}s in system: **${dbResult.count || 0}**`
+              })
+            } else {
+              append({
+                source: "assistant",
+                text: `Found ${dbResult.count || 0} ${entity}s (showing top ${Math.min(dbResult.results.length, 10)}):\n\n${dbResult.results.slice(0, 10).map((r, i) => `${i + 1}. ${r.code || r.name || r.id}`).join("\n")}`
+              })
+            }
+            
+            setDraft("")
+            return
+          } catch (error) {
+            console.error("Dynamic query failed, falling back to backend:", error)
+            // Fallback to old method
+          }
+        })
+      }
+    }
+    
+    // Step 3: If query needs clarification, provide smart suggestions
     if (parsed.needsData && parsed.confidence < 0.6) {
       const contextSuggestions = getContextualSuggestions(pathname, currentWorkOrder, bomContext)
       

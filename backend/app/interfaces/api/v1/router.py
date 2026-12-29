@@ -6,6 +6,7 @@ from backend.app.interfaces.api.v1.dependencies.auth import get_current_role
 
 from backend.app.interfaces.api.v1.routes.auth import router as auth_router
 from backend.app.interfaces.api.v1.routes.assistant import router as assistant_router
+from backend.app.interfaces.api.v1.routes.assistant_dynamic import router as assistant_dynamic_router
 from backend.app.interfaces.api.v1.routes.auth_refresh import router as auth_refresh_router
 from backend.app.interfaces.api.v1.routes.self_service_password_reset_router import router as password_reset_router
 from backend.app.interfaces.api.v1.routes.tenants import router as tenants_router
@@ -61,6 +62,7 @@ from backend.app.infrastructure.persistence.models import pick_list_model as _pi
 api_v1_router = APIRouter()
 
 api_v1_router.include_router(assistant_router)
+api_v1_router.include_router(assistant_dynamic_router)
 api_v1_router.include_router(rbac_admin_router)
 api_v1_router.include_router(admin_router)
 api_v1_router.include_router(users_router)
