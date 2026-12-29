@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { materialService } from "@/services/material.service"
 import type { Location, Material } from "@/types/material.types"
 import {
@@ -45,6 +46,9 @@ export default function QualityModulePage() {
   const canManageQuarantine =
     hasRole([UserRole.ADMIN, UserRole.TENANT_ADMIN, UserRole.QC, UserRole.MANAGER]) && canInventoryWrite()
   const canManageTemplates = canQualityWrite()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const inspectionId = searchParams.get("inspection")
+  const inspectionHistory = searchParams.get("tab") === "history"
   const [inspections, setInspections] = useState<InspectionRow[]>([])
   const [ncrs, setNcrs] = useState<NCRRow[]>([])
   const [quarantine, setQuarantine] = useState<QuarantineRow[]>([])
@@ -293,7 +297,7 @@ export default function QualityModulePage() {
         </p>
       </div>
 
-      <Tabs defaultValue="inspect">
+      <Tabs key={inspectionId ?? String(inspectionHistory)} defaultValue={inspectionHistory ? "history" : "inspect"}>
         <TabsList className="flex flex-wrap h-auto gap-1">
           <TabsTrigger value="inspect">New inspection</TabsTrigger>
           <TabsTrigger value="history">Inspections</TabsTrigger>
@@ -401,6 +405,9 @@ export default function QualityModulePage() {
         </TabsContent>
 
         <TabsContent value="history">
+          {inspectionId && <Button variant="outline" className="mb-3" onClick={() => setSearchParams({ tab: "history" })}>
+            Show all inspections
+          </Button>}
           <Table>
             <TableHeader>
               <TableRow>
@@ -410,7 +417,7 @@ export default function QualityModulePage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {inspections.map((x) => (
+              {inspections.filter(x => !inspectionId || x.id === inspectionId).map((x) => (
                 <TableRow key={x.id}>
                   <TableCell>{x.inspection_date}</TableCell>
                   <TableCell className="font-mono text-xs">{x.reference_id}</TableCell>
@@ -419,7 +426,9 @@ export default function QualityModulePage() {
               ))}
             </TableBody>
           </Table>
-          {inspections.length === 0 && <p className="text-sm text-muted-foreground">No inspections yet.</p>}
+          {!inspections.some(x => !inspectionId || x.id === inspectionId) && <p className="text-sm text-muted-foreground">
+            {inspectionId ? "Inspection unavailable." : "No inspections yet."}
+          </p>}
         </TabsContent>
 
         <TabsContent value="ncr" className="space-y-6">

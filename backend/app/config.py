@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import List
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     # ── Database ─────────────────────────────────
     database_url: str = ""
     database_sync_url: str = ""  # Used only by Alembic
+    db_pool_size: int = Field(10, ge=1)
+    db_max_overflow: int = Field(20, ge=0)
+    db_pool_timeout: float = Field(30, gt=0)
+    db_pool_recycle: int = Field(1800, gt=0)
 
     # Replit provides PG* env vars; construct URLs from them if DATABASE_URL not set
     pghost: str = ""
@@ -93,6 +97,7 @@ class Settings(BaseSettings):
     # ── File Storage ─────────────────────────────
     upload_dir: str = "./uploads"
     max_upload_size_mb: int = 10
+    assistant_voice_model_dir: str = ""
 
     # ── Cloudinary (image storage) ───────────────
     cloudinary_cloud_name: str = ""

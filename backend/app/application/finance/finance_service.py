@@ -620,6 +620,7 @@ class FinanceService:
         overdue_only: bool = False,
         page: int = 1,
         page_size: int = 25,
+        search: Optional[str] = None,
     ) -> dict:
         q = select(InvoiceModel).where(
             InvoiceModel.tenant_id == tenant_id,
@@ -631,6 +632,11 @@ class FinanceService:
             q = q.where(InvoiceModel.client_id == client_id)
         if overdue_only:
             q = q.where(InvoiceModel.due_date < date.today(), InvoiceModel.status.in_(["SENT", "PARTIAL", "OVERDUE"]))
+        if search and (term := search.strip()):
+            q = q.where(
+                InvoiceModel.invoice_number.icontains(term, autoescape=True)
+                | InvoiceModel.client_name.icontains(term, autoescape=True)
+            )
 
         total = await self.session.scalar(select(func.count()).select_from(q.subquery()))
         result = await self.session.execute(
@@ -934,6 +940,7 @@ class FinanceService:
         supplier_id: Optional[uuid.UUID] = None,
         page: int = 1,
         page_size: int = 25,
+        search: Optional[str] = None,
     ) -> dict:
         q = select(SupplierInvoiceModel).where(
             SupplierInvoiceModel.tenant_id == tenant_id,
@@ -943,6 +950,12 @@ class FinanceService:
             q = q.where(SupplierInvoiceModel.status == status)
         if supplier_id:
             q = q.where(SupplierInvoiceModel.supplier_id == supplier_id)
+        if search and (term := search.strip()):
+            q = q.where(
+                SupplierInvoiceModel.invoice_number.icontains(term, autoescape=True)
+                | SupplierInvoiceModel.supplier_invoice_ref.icontains(term, autoescape=True)
+                | SupplierInvoiceModel.supplier_name.icontains(term, autoescape=True)
+            )
 
         total = await self.session.scalar(select(func.count()).select_from(q.subquery()))
         result = await self.session.execute(

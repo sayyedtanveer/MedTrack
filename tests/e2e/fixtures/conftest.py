@@ -156,6 +156,8 @@ async def e2e_db_engine():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    from backend.app.infrastructure.persistence.database import instrument_database
+    instrument_database(engine)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)

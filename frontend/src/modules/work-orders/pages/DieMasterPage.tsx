@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Input } from '@/components/ui/input'
@@ -10,7 +11,10 @@ import { DieForm } from '../components/DieForm'
 import { DieDetails } from '../components/DieDetails'
 export default function DieMasterPage() {
   const { isAdmin } = usePermissions(), cache = useQueryClient()
-  const [input, setInput] = useState(''), [query, setQuery] = useState(''), [offset, setOffset] = useState(0)
+  const [params] = useSearchParams()
+  const search = params.get('search') || ''
+  const [input, setInput] = useState(search), [query, setQuery] = useState(search), [offset, setOffset] = useState(0)
+  useEffect(() => { setInput(search) }, [search])
   useEffect(() => { const timer = setTimeout(() => { setQuery(input); setOffset(0) }, 300); return () => clearTimeout(timer) }, [input])
   const result = useQuery({ queryKey: ['die-master', query, offset], queryFn: () => dieApi.search(query, offset), retry: false })
   return <div className="space-y-6"><PageHeader title="Die Master" description="Find reusable dies by code, description, dimensions, raw model or glass size." action={isAdmin() ? <DieForm onCreated={() => { void cache.invalidateQueries({ queryKey: ['die-master'] }) }} /> : undefined} />

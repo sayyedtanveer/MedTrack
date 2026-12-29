@@ -80,6 +80,7 @@ class CreateSalesOrderCommandHandler:
             order_date=command.order_date,
             delivery_date=command.delivery_date,
             approver_id=command.approver_id,
+            priority=command.priority,
         )
         order.created_by = command.created_by
         order.notes = command.notes

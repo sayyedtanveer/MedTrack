@@ -26,6 +26,7 @@ class CreateSalesOrderCommand:
     die_ids: list[UUID] = field(default_factory=list)
     document_permission_confirmed: bool = False
     actor_id: UUID | None = None
+    priority: str = "NORMAL"
 
 
 @dataclass(frozen=True)

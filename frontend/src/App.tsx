@@ -12,8 +12,9 @@ function AppContent() {
 
   return (
     <>
-      <RealtimeNotificationsBridge />
-      <RouterProvider router={router} />
+      <RealtimeNotificationsBridge>
+        <RouterProvider router={router} />
+      </RealtimeNotificationsBridge>
     </>
   )
 }

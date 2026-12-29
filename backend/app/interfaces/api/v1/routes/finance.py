@@ -295,6 +295,7 @@ async def list_invoices(
     overdue_only: bool = Query(False),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=320),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
     role: str = Depends(get_current_role),
     payload: dict = Depends(get_current_user_payload),
@@ -316,6 +317,7 @@ async def list_invoices(
         overdue_only=overdue_only,
         page=page,
         page_size=page_size,
+        search=search,
     )
     return {**result, "items": [_serialize_invoice(item) for item in result["items"]]}
 
@@ -518,6 +520,7 @@ async def list_supplier_invoices(
     supplier_id: Optional[uuid.UUID] = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=320),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
     role: str = Depends(get_current_role),
     payload: dict = Depends(get_current_user_payload),
@@ -537,6 +540,7 @@ async def list_supplier_invoices(
         supplier_id=effective_supplier_id,
         page=page,
         page_size=page_size,
+        search=search,
     )
     return {**result, "items": [_serialize_supplier_invoice(item) for item in result["items"]]}
 

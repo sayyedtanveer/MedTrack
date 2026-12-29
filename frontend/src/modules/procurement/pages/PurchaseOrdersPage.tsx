@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useToast } from "@/hooks/use-toast"
+import { usePermissions } from "@/hooks/usePermissions"
+import { extractErrorMessage } from "@/services/api-client"
 import { Plus, Trash2 } from "lucide-react"
 
 type LineDraft = { material_id: string; quantity: string; unit_price: string }
@@ -36,15 +38,25 @@ export default function PurchaseOrdersPage() {
   const { toast } = useToast()
   const location = useLocation()
   const navigate = useNavigate()
+  const { canProcurementWrite } = usePermissions()
+  const params = new URLSearchParams(location.search)
+  const assistantCreate = params.get("create") === "1"
+  const assistantSupplierId = params.get("supplierId")
+  const assistantSupplierCode = params.get("supplierCode")
+  const canCreate = canProcurementWrite()
   const [pos, setPos] = useState<PurchaseOrder[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [guideSupplier, setGuideSupplier] = useState<Supplier | null>(null)
   const [materials, setMaterials] = useState<Material[]>([])
   const [open, setOpen] = useState(false)
+  const [review, setReview] = useState(false)
   const [supplierId, setSupplierId] = useState("")
   const [expectedDelivery, setExpectedDelivery] = useState("")
   const [notes, setNotes] = useState("")
   const [lines, setLines] = useState<LineDraft[]>([{ material_id: "", quantity: "", unit_price: "" }])
   const [loading, setLoading] = useState(false)
+  const supplierOptions = guideSupplier && !suppliers.some(item => item.id === guideSupplier.id)
+    ? [guideSupplier, ...suppliers] : suppliers
 
   const load = async () => {
     const [pr, sr, mr] = await Promise.all([
@@ -60,6 +72,41 @@ export default function PurchaseOrdersPage() {
   useEffect(() => {
     load().catch(() => toast({ title: "Failed to load", variant: "destructive" }))
   }, [toast])
+
+  useEffect(() => {
+    if (assistantCreate && canCreate) setOpen(true)
+  }, [assistantCreate, canCreate])
+
+  useEffect(() => {
+    if (!assistantCreate || !canCreate || !assistantSupplierId || !assistantSupplierCode) return
+    let active = true
+    setGuideSupplier(null)
+    setSupplierId("")
+    setReview(false)
+    void supplyChainApi.listSuppliers({ search: assistantSupplierCode, is_active: true, limit: 10 })
+      .then(({ data }) => {
+        if (!active) return
+        const supplier = data.find(item => item.id === assistantSupplierId)
+        if (!supplier) {
+          toast({ title: "The selected supplier is unavailable", description: "Choose a supplier in the form." })
+          return
+        }
+        setGuideSupplier(supplier)
+        setSupplierId(current => current || supplier.id)
+      })
+      .catch(cause => {
+        if (active) toast({ title: "Could not load the selected supplier", description: extractErrorMessage(cause) })
+      })
+    return () => { active = false }
+  }, [assistantCreate, assistantSupplierCode, assistantSupplierId, canCreate, toast])
+
+  const changeOpen = (next: boolean): void => {
+    setOpen(next)
+    if (!next) {
+      setReview(false)
+      if (assistantCreate) navigate(location.pathname, { replace: true })
+    }
+  }
 
   useEffect(() => {
     const prefill = (location.state as { shortagePrefill?: ShortagePrefill } | null)?.shortagePrefill
@@ -111,21 +158,25 @@ export default function PurchaseOrdersPage() {
     }
     setLoading(true)
     try {
-      await supplyChainApi.createPurchaseOrder({
+      const { data: created } = await supplyChainApi.createPurchaseOrder({
         supplier_id: supplierId,
         expected_delivery: expectedDelivery || undefined,
         notes: notes || undefined,
         lines: clean,
       })
       toast({ title: "Purchase order created" })
-      setOpen(false)
+      if (assistantCreate) {
+        navigate(`/procurement/purchase-orders/${created.id}`)
+        return
+      }
+      changeOpen(false)
       setSupplierId("")
       setExpectedDelivery("")
       setNotes("")
       setLines([{ material_id: "", quantity: "", unit_price: "" }])
-      await load()
-    } catch {
-      toast({ title: "Create failed", variant: "destructive" })
+      await load().catch(() => toast({ title: "Purchase order list could not be refreshed", variant: "destructive" }))
+    } catch (cause) {
+      toast({ title: "Create failed", description: extractErrorMessage(cause), variant: "destructive" })
     } finally {
       setLoading(false)
     }
@@ -138,7 +189,7 @@ export default function PurchaseOrdersPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Purchase orders</h1>
           <p className="text-sm text-muted-foreground">Draft → Send → Acknowledge → Receive</p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={changeOpen}>
           <DialogTrigger asChild>
             <Button>
               <Plus className="mr-2 h-4 w-4" />
@@ -160,7 +211,7 @@ export default function PurchaseOrdersPage() {
                     <SelectValue placeholder="Choose supplier" />
                   </SelectTrigger>
                   <SelectContent>
-                    {suppliers.map((s) => (
+                    {supplierOptions.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {s.code} — {s.name}
                       </SelectItem>
@@ -225,10 +276,28 @@ export default function PurchaseOrdersPage() {
                 ))}
               </div>
             </div>
+            {assistantCreate && review && <section className="space-y-2 rounded-lg border bg-muted/30 p-3 text-sm" aria-label="Purchase order preview">
+              <h3 className="font-medium">Purchase order preview</h3>
+              <p>{supplierOptions.find(supplier => supplier.id === supplierId)?.name ?? supplierId}</p>
+              {expectedDelivery && <p>Expected delivery {expectedDelivery}</p>}
+              <ul className="space-y-1">
+                {lines.map((line, index) => <li key={index}>
+                  {materials.find(material => material.id === line.material_id)?.name ?? line.material_id}
+                  {" "}{line.quantity} at {line.unit_price} per unit
+                </li>)}
+              </ul>
+              <p>Line subtotal {lines.reduce((sum, line) => sum + Number(line.quantity) * Number(line.unit_price), 0).toFixed(2)}</p>
+            </section>}
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button onClick={submitCreate} disabled={loading || !supplierId || !validLines} className="w-full sm:w-auto">
-                Create PO
-              </Button>
+              {assistantCreate && !review ? (
+                <Button type="button" onClick={() => setReview(true)} disabled={!canCreate || loading || !supplierId || !validLines}>
+                  Review purchase order
+                </Button>
+              ) : (
+                <Button onClick={submitCreate} disabled={loading || !supplierId || !validLines || (assistantCreate && !canCreate)} className="w-full sm:w-auto">
+                  {assistantCreate ? "Confirm and create PO" : "Create PO"}
+                </Button>
+              )}
             </DialogFooter>
           </DialogContent>
         </Dialog>

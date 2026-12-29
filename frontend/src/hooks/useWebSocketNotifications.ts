@@ -54,9 +54,8 @@ export const useWebSocketNotifications = ({
     const url = new URL(absoluteBase)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
     url.pathname = `${url.pathname.replace(/\/$/, '')}/ws/notifications`
-    url.searchParams.set('token', token || '')
     return url.toString()
-  }, [token])
+  }, [])
 
   // Connect to WebSocket
   const connect = useCallback(function connect() {
@@ -71,7 +70,7 @@ export const useWebSocketNotifications = ({
 
     try {
       const wsUrl = getWebSocketUrl()
-      const ws = new WebSocket(wsUrl)
+      const ws = new WebSocket(wsUrl, ['medtrack.notifications', token])
 
       ws.onopen = () => {
         console.log('[WebSocket] Connected to notifications')
@@ -104,7 +103,7 @@ export const useWebSocketNotifications = ({
             const notification: WebSocketNotification = data.payload
 
             // Add to notifications list
-            setNotifications((prev) => [notification, ...prev])
+            setNotifications((prev) => [notification, ...prev.filter((item) => item.id !== notification.id)].slice(0, 100))
 
             // Trigger callback if provided
             if (onNotification) {
@@ -118,8 +117,8 @@ export const useWebSocketNotifications = ({
         }
       }
 
-      ws.onerror = (event) => {
-        console.error('[WebSocket] Error:', event)
+      ws.onerror = () => {
+        console.error('[WebSocket] Connection error')
         setError('WebSocket error')
         setIsConnected(false)
       }
@@ -150,8 +149,7 @@ export const useWebSocketNotifications = ({
 
       wsRef.current = ws
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : String(err)
-      setError(errorMsg)
+      setError('Unable to connect to notifications')
       setIsConnected(false)
     }
   }, [isAuthenticated, token, getWebSocketUrl, autoReconnect, reconnectInterval, maxReconnectAttempts, onNotification])
@@ -160,6 +158,9 @@ export const useWebSocketNotifications = ({
   const disconnect = useCallback(() => {
     if (wsRef.current) {
       wsRef.current.onclose = null
+      wsRef.current.onopen = null
+      wsRef.current.onmessage = null
+      wsRef.current.onerror = null
       wsRef.current.close()
       wsRef.current = null
     }

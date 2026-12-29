@@ -10,8 +10,27 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 from typing import Any
+
+
+class WebSocketTokenFilter(logging.Filter):
+    """Redact legacy WebSocket credentials before Uvicorn formats access logs."""
+
+    @staticmethod
+    def redact(value: Any) -> Any:
+        if isinstance(value, str):
+            return re.sub(r"([?&]token=)[^&\s\"']+", r"\1[REDACTED]", value, flags=re.IGNORECASE)
+        return value
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = self.redact(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(self.redact(arg) for arg in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {key: self.redact(value) for key, value in record.args.items()}
+        return True
 
 
 def configure_logging() -> None:
@@ -23,6 +42,10 @@ def configure_logging() -> None:
 
     The ``LOG_LEVEL`` env variable controls verbosity (default ``INFO``).
     """
+    for name in ("uvicorn.error", "uvicorn.access", "uvicorn"):
+        target = logging.getLogger(name)
+        if not any(isinstance(item, WebSocketTokenFilter) for item in target.filters):
+            target.addFilter(WebSocketTokenFilter())
     try:
         import structlog  # optional dependency — graceful degradation
     except ImportError:

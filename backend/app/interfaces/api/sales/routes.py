@@ -886,6 +886,7 @@ async def create_order(
                     client_id=body.client_id,
                     order_date=body.order_date,
                     delivery_date=body.delivery_date,
+                    priority=body.priority,
                     created_by=str(user_id),
                     notes=body.notes,
                     approver_id=approver_id,
@@ -1052,6 +1053,7 @@ async def list_orders(
     end_date: Optional[date] = None,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    search: Optional[str] = Query(None, max_length=320),
 ):
     """List orders with filtering by client or date range."""
     container = get_container(request)
@@ -1059,7 +1061,19 @@ async def list_orders(
         order_repo = SalesOrderRepository(session)
         
         try:
-            if client_id:
+            if search and search.strip():
+                handler = ListAllOrdersQueryHandler(order_repo)
+                items = await handler.handle(ListAllOrdersQuery(
+                    tenant_id=tenant_id,
+                    status=status_filter,
+                    limit=limit,
+                    offset=offset,
+                    search=search,
+                    client_id=client_id,
+                    start_date=start_date,
+                    end_date=end_date,
+                ))
+            elif client_id:
                 handler = ListClientOrdersQueryHandler(order_repo)
                 items = await handler.handle(
                     ListClientOrdersQuery(

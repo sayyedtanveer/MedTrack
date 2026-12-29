@@ -1,3 +1,4 @@
+import { useRealtimeConnection, notificationPollingInterval } from "@/components/notifications/RealtimeNotificationsBridge"
 import { type FormEvent, useEffect, useMemo, useState } from "react"
 import { formatDistanceToNow } from "date-fns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -50,6 +51,7 @@ export function TopBar() {
   const [isOffline, setIsOffline] = useState(!navigator.onLine)
   const [search, setSearch] = useState("")
   const qc = useQueryClient()
+  const realtimeConnected = useRealtimeConnection()
 
   const normalizedRole = normalizeRole(role)
   const visibleNavItems = useMemo(
@@ -60,7 +62,8 @@ export function TopBar() {
   const { data: notifData } = useQuery({
     queryKey: ["notifications"],
     queryFn: () => financeService.getNotifications({ unread_only: false, page: 1, page_size: 10 }),
-    refetchInterval: 30000,
+    refetchInterval: notificationPollingInterval(realtimeConnected),
+    staleTime: 30_000,
   })
 
   const markReadMutation = useMutation({

@@ -13,6 +13,7 @@ from backend.app.domain.sales.value_objects import LineStatus, OrderStatus
 from backend.app.infrastructure.persistence.models.item_variant_model import ItemVariantModel
 from backend.app.infrastructure.persistence.models.material_model import MaterialModel
 from backend.app.infrastructure.persistence.models.sales_models import (
+    ClientModel,
     SalesOrderLineModel,
     SalesOrderModel,
 )
@@ -65,6 +66,7 @@ class SalesOrderRepository(BaseRepository):
             delivery_date=model.delivery_date,
             status=model.status,
             payment_status=model.payment_status,
+            priority=model.priority or "NORMAL",
             subtotal=model.subtotal,
             discount_amount=model.discount_amount,
             tax_amount=model.tax_amount,
@@ -194,6 +196,7 @@ class SalesOrderRepository(BaseRepository):
             delivery_date=entity.delivery_date.isoformat(),
             status=entity.status.name,
             payment_status=entity.payment_status.name,
+            priority=entity.priority,
             subtotal=entity.subtotal,
             discount_amount=entity.discount_amount,
             tax_amount=entity.tax_amount,
@@ -394,6 +397,11 @@ class SalesOrderRepository(BaseRepository):
         status: OrderStatus | None = None,
         limit: int = 50,
         offset: int = 0,
+        *,
+        search: str | None = None,
+        client_id: UUID | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
     ) -> list[SalesOrder]:
         """
         Find all orders for a tenant.
@@ -423,6 +431,20 @@ class SalesOrderRepository(BaseRepository):
         if status:
             status_value = status.name if isinstance(status, OrderStatus) else str(status).upper()
             stmt = stmt.where(self._model_class().status == status_value)
+
+        if client_id is not None:
+            stmt = stmt.where(SalesOrderModel.client_id == client_id)
+        if start_date is not None and end_date is not None:
+            stmt = stmt.where(SalesOrderModel.order_date.between(str(start_date), str(end_date)))
+        if search and (term := search.strip()):
+            clients = select(ClientModel.id).where(
+                ClientModel.tenant_id == tenant_id,
+                ClientModel.is_deleted.is_(False),
+                ClientModel.name.icontains(term, autoescape=True) | ClientModel.code.icontains(term, autoescape=True),
+            )
+            stmt = stmt.where(
+                SalesOrderModel.order_number.icontains(term, autoescape=True) | SalesOrderModel.client_id.in_(clients)
+            )
         
         stmt = stmt.order_by(self._model_class().order_date.desc())
         stmt = stmt.limit(limit).offset(offset)

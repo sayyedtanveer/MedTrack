@@ -211,8 +211,8 @@ export type InspectionTemplate = {
 }
 
 export const supplyChainApi = {
-  listSuppliers: () =>
-    withData(apiClient.get<Supplier[] | { items: Supplier[] }>(`${BASE}/suppliers`), asArray),
+  listSuppliers: (params?: { search?: string; limit?: number; is_active?: boolean }) =>
+    withData(apiClient.get<Supplier[] | { items: Supplier[] }>(`${BASE}/suppliers`, { params }), asArray),
   createSupplier: (body: {
     code: string
     name: string
@@ -240,7 +240,7 @@ export const supplyChainApi = {
 
   updatePoQuantity: (id: string, lineId: string, quantity: number) =>
     apiClient.put(`${BASE}/purchase-orders/${id}/lines/${lineId}`, { quantity }),
-  listPurchaseOrders: (params?: { sales_order_id?: string; work_order_id?: string; limit?: number }) =>
+  listPurchaseOrders: (params?: { sales_order_id?: string; work_order_id?: string; limit?: number; search?: string }) =>
     withData(
       apiClient.get<PurchaseOrder[] | { items: PurchaseOrder[] }>(`${BASE}/purchase-orders`, { params }),
       (data) => asArray(data).map(normalizePo)
@@ -288,7 +288,8 @@ export const supplyChainApi = {
   ) => apiClient.put<InspectionTemplate>(`${BASE}/inspection-templates/${id}`, body),
   deleteInspectionTemplate: (id: string) => apiClient.delete(`${BASE}/inspection-templates/${id}`),
 
-  listMaterialRequests: () => apiClient.get<MaterialRequest[]>(`${BASE}/material-requests`),
+  listMaterialRequests: (params?: { search?: string; limit?: number; request_id?: string }) =>
+    withData(apiClient.get<{ items: MaterialRequest[] }>(`${BASE}/material-requests`, { params }), asArray),
   runMrp: () => apiClient.post<{ created: number }>(`${BASE}/material-requests/run-mrp`),
 
   listSubcontractOrders: () => apiClient.get<{ total: number; items: SubcontractOrderSummary[] }>(`${BASE}/subcontract/orders`),
@@ -389,7 +390,10 @@ export const supplyChainApi = {
   supplierSubmitQuotation: (id: string) => apiClient.put(`${BASE}/supplier/quotations/${id}/submit`),
 
   // ── RFQ ─────────────────────────────────────────────────────────────────
-  listRFQs: () => apiClient.get<RFQSummary[]>(`${BASE}/rfq`),
+  listRFQs: (params?: { search?: string; limit?: number }) =>
+    apiClient.get<RFQSummary[]>(`${BASE}/rfq`, { params }),
+  listReceipts: (params?: { search?: string; limit?: number }) =>
+    withData(apiClient.get<{ items: ReceiptSummary[] }>(`${BASE}/grn`, { params }), asArray),
   getRFQ: (id: string) => apiClient.get<RFQDetail>(`${BASE}/rfq/${id}`),
   createRFQ: (body: RFQCreateInput) =>
     apiClient.post<{ id: string; rfq_number: string }>(`${BASE}/rfq`, body),
@@ -522,6 +526,7 @@ export type SupplierReceipt = {
 }
 
 export type BuyerReceipt = Omit<SupplierReceipt, "supplier_id"> & { return_pending: boolean }
+type ReceiptSummary = Pick<BuyerReceipt, "id" | "grn_number" | "purchase_order_id" | "status">
 
 export type SupplierShipmentNoticeInput = {
   driver_name?: string

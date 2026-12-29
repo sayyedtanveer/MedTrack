@@ -100,6 +100,8 @@ async def list_work_orders(
     date_from: Optional[str] = Query(None),
     date_to: Optional[str] = Query(None),
     product_id: Optional[uuid.UUID] = Query(None),
+    search: Optional[str] = Query(None, max_length=320),
+    limit: Optional[int] = Query(None, ge=1, le=100),
 ):
     from backend.app.domain.manufacturing.entities.work_order import WorkOrderStatus
     from backend.app.infrastructure.persistence.models.item_variant_model import ItemVariantModel
@@ -134,7 +136,18 @@ async def list_work_orders(
             stmt = stmt.where(WorkOrderModel.status == normalized)
         if product_id:
             stmt = stmt.where(WorkOrderModel.product_id == product_id)
+        if search and (term := search.strip()):
+            variants = select(ItemVariantModel.id).where(
+                ItemVariantModel.tenant_id == tenant_id,
+                ItemVariantModel.is_deleted.is_(False),
+                ItemVariantModel.name.icontains(term, autoescape=True) | ItemVariantModel.code.icontains(term, autoescape=True),
+            )
+            stmt = stmt.where(
+                WorkOrderModel.wo_number.icontains(term, autoescape=True) | WorkOrderModel.product_id.in_(variants)
+            )
         stmt = stmt.order_by(WorkOrderModel.created_at.desc())
+        if limit is not None:
+            stmt = stmt.limit(limit)
         result = await session.execute(stmt)
         rows = result.scalars().all()
         
@@ -1016,7 +1029,7 @@ async def get_work_order_progress(
                 "pause_reason": jc.pause_reason,
             })
 
-        done_ops = sum(1 for o in operations if o["status"] == "DONE")
+        done_ops = sum(1 for o in operations if o["status"] in {"DONE", "COMPLETED"})
         op_pct = (done_ops / len(operations) * 100) if operations else pct
 
         return {

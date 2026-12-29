@@ -51,6 +51,7 @@ from backend.app.infrastructure.persistence.models import (  # noqa: F401
     material_onboarding_model,
     number_series_models,
     procurement_pricing_models,
+    assistant_models,
 )
 
 # Import error logging models for Alembic autogenerate

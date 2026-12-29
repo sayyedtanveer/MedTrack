@@ -13,7 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Depends, HTTPException, Query, Request, status, UploadFile, File, Form
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import String, and_, cast, func, select, text
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.domain.manufacturing.exceptions import InsufficientStockError
@@ -644,6 +644,7 @@ async def list_purchase_orders(
     work_order_id: Optional[uuid.UUID] = None,
     po_status: Optional[str] = Query(None, alias="status", description="Filter by status: draft, sent, acknowledged, partial, received, cancelled"),
     supplier_id: Optional[uuid.UUID] = Query(None, description="Filter by supplier"),
+    search: Optional[str] = Query(None, max_length=320, description="Search by purchase order number or supplier"),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
@@ -690,6 +691,16 @@ async def list_purchase_orders(
         # Apply supplier filter
         if supplier_id:
             query = query.where(PurchaseOrderModel.supplier_id == supplier_id)
+
+        if search and (term := search.strip()):
+            suppliers = select(SupplierModel.id).where(
+                SupplierModel.tenant_id == tenant_id,
+                SupplierModel.is_deleted.is_(False),
+                SupplierModel.name.icontains(term, autoescape=True) | SupplierModel.code.icontains(term, autoescape=True),
+            )
+            query = query.where(
+                PurchaseOrderModel.po_number.icontains(term, autoescape=True) | PurchaseOrderModel.supplier_id.in_(suppliers)
+            )
         
         # Count total
         count_stmt = select(func.count()).select_from(query.subquery())
@@ -1702,6 +1713,8 @@ async def list_material_requests(
     request: Request,
     status: Optional[str] = Query(None, description="Filter by status: open, fulfilled, cancelled"),
     item_type: Optional[str] = Query(None, description="Filter by item_type: material, component, product"),
+    search: Optional[str] = Query(None, max_length=320),
+    request_id: Optional[uuid.UUID] = Query(None),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
@@ -1717,6 +1730,19 @@ async def list_material_requests(
             query = query.where(MaterialRequestModel.status == status)
         if item_type:
             query = query.where(MaterialRequestModel.item_type == item_type)
+        if request_id:
+            query = query.where(MaterialRequestModel.id == request_id)
+        if search and (term := search.strip()):
+            matching_materials = select(MaterialModel.id).where(
+                MaterialModel.tenant_id == tenant_id,
+                MaterialModel.is_deleted.is_(False),
+                MaterialModel.code.icontains(term, autoescape=True) | MaterialModel.name.icontains(term, autoescape=True),
+            )
+            query = query.where(
+                func.replace(cast(MaterialRequestModel.id, String), "-", "").icontains(term.replace("-", ""), autoescape=True)
+                | func.replace(cast(MaterialRequestModel.item_id, String), "-", "").icontains(term.replace("-", ""), autoescape=True)
+                | and_(MaterialRequestModel.item_type == "material", MaterialRequestModel.item_id.in_(matching_materials))
+            )
         
         # Count total
         count_stmt = select(func.count()).select_from(query.subquery())
@@ -1855,6 +1881,7 @@ async def delete_material_request(
 async def list_grns(
     request: Request,
     purchase_order_id: Optional[uuid.UUID] = Query(None, description="Filter by PO"),
+    search: Optional[str] = Query(None, max_length=320),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
@@ -1868,6 +1895,16 @@ async def list_grns(
         )
         if purchase_order_id:
             query = query.where(GoodsReceiptNoteModel.purchase_order_id == purchase_order_id)
+        if search and (term := search.strip()):
+            orders = select(PurchaseOrderModel.id).where(
+                PurchaseOrderModel.tenant_id == tenant_id,
+                PurchaseOrderModel.is_deleted.is_(False),
+                PurchaseOrderModel.po_number.icontains(term, autoescape=True),
+            )
+            query = query.where(
+                GoodsReceiptNoteModel.grn_number.icontains(term, autoescape=True)
+                | GoodsReceiptNoteModel.purchase_order_id.in_(orders)
+            )
         
         # Total count
         count_stmt = select(func.count()).select_from(query.subquery())
@@ -3791,7 +3828,7 @@ async def reject_quotation(
 # ── Inspection results query ─────────────────────────────────────────────────
 
 
-@router.get("/quality/inspections")
+@router.get("/quality/inspections", dependencies=[Depends(require_permission("quality:read"))])
 async def list_inspections(
     request: Request,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
@@ -3956,6 +3993,8 @@ async def create_rfq(
 async def list_rfqs(
     request: Request,
     tenant_id: uuid.UUID = Depends(get_current_tenant_id),
+    search: Optional[str] = Query(None, max_length=320),
+    limit: Optional[int] = Query(None, ge=1, le=100),
 ):
     """List all RFQs for this tenant."""
     container = get_container(request)
@@ -3970,6 +4009,12 @@ async def list_rfqs(
             .where(RFQModel.tenant_id == tenant_id, RFQModel.is_deleted.is_(False))
             .order_by(RFQModel.created_at.desc())
         )
+        if search and (term := search.strip()):
+            stmt = stmt.where(
+                RFQModel.rfq_number.icontains(term, autoescape=True) | RFQModel.title.icontains(term, autoescape=True)
+            )
+        if limit is not None:
+            stmt = stmt.limit(limit)
         r = await session.execute(stmt)
         rows = r.scalars().unique().all()
     return [_rfq_to_dict(row) for row in rows]
