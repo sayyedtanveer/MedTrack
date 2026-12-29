@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
-import { Bot, Mic, MicOff, Send, Sparkles, Volume2, VolumeX, Zap } from "lucide-react"
+import { Bot, Mic, MicOff, Send, Sparkles, Volume2, VolumeX, Zap, Trash2, Info } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -15,6 +15,8 @@ import { workOrderGuidance, workOrderPageId } from "../services/workOrderGuidanc
 import { workflowHelp } from "../services/workflowHelp"
 import { analyzePrompt, createPromptHint, getContextualSuggestions } from "../services/promptEnhancer"
 import { parseQuery, toApiCommand } from "../services/intelligentQueryParser"
+import { parseAdvanced } from "../services/advancedQueryParser"
+import { chatMemory } from "../services/chatMemoryManager"
 import type { AssistantAction, AssistantResponse, CommandContext, SearchResult } from "../types/assistantTypes"
 
 interface Message {
@@ -42,6 +44,7 @@ export function SmartAssistant(): ReactNode {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [remember, setRemember] = useState(true)
+  const [showMemoryStats, setShowMemoryStats] = useState(false)
   const nextId = useRef(0)
   const inFlight = useRef(false)
   const thread = useRef<HTMLDivElement>(null)
@@ -65,7 +68,18 @@ export function SmartAssistant(): ReactNode {
 
   function append(message: Omit<Message, "id">): void {
     const id = ++nextId.current
-    setMessages(previous => [...previous.slice(-39), { ...message, id }])
+    const newMessage = { ...message, id }
+    
+    // Add to React state (UI)
+    setMessages(previous => [...previous.slice(-39), newMessage])
+    
+    // Add to memory manager (auto-cleanup)
+    chatMemory.add({
+      id,
+      source: message.source,
+      text: message.text,
+    })
+    
     if (message.source === "assistant") voice.speak(message.text)
   }
 
@@ -194,8 +208,8 @@ export function SmartAssistant(): ReactNode {
     const text = draft.trim()
     if (!text || inFlight.current) return
     
-    // Step 1: Parse query intelligently
-    const parsed = parseQuery(text)
+    // Step 1: Parse query with ADVANCED parser (handles lakhs of patterns)
+    const parsed = parseAdvanced(text)
     
     // Step 2: If query needs clarification, provide smart suggestions
     if (parsed.needsData && parsed.confidence < 0.6) {
@@ -210,7 +224,7 @@ export function SmartAssistant(): ReactNode {
       return
     }
     
-    // Step 3: Convert parsed query to better API command if confidence is medium
+    // Step 3: Convert parsed query to better API command
     const enhancedText = parsed.confidence > 0.5 && parsed.confidence < 0.9
       ? toApiCommand(parsed)
       : text
@@ -242,11 +256,11 @@ export function SmartAssistant(): ReactNode {
       append({ source: "user", text })
       setDraft("")
       
-      // Show parsing confidence if medium
+      // Show parsing confidence if medium (debugging)
       if (parsed.confidence > 0.4 && parsed.confidence < 0.8) {
         append({
           source: "assistant",
-          text: `💡 I interpreted: "${parsed.suggestedQuery}"`
+          text: `💡 Interpreted: "${parsed.suggestedQuery}"`
         })
       }
       
@@ -267,7 +281,21 @@ export function SmartAssistant(): ReactNode {
 
   function changeOpen(next: boolean): void {
     setOpen(next)
-    if (!next) voice.stopVoice()
+    if (!next) {
+      voice.stopVoice()
+      // Auto-cleanup when closing if needed
+      const stats = chatMemory.getStats()
+      if (stats.shouldCleanup) {
+        chatMemory.cleanup()
+      }
+    }
+  }
+
+  function clearChat(): void {
+    const count = chatMemory.clear()
+    setMessages([])
+    setContext({})
+    voice.speak(`Cleared ${count} messages. Chat is now empty.`)
   }
 
   return (
@@ -337,15 +365,70 @@ export function SmartAssistant(): ReactNode {
             
             {hasPermission("rbac:write") && (
               <Link 
-                className="ml-auto rounded-md bg-gradient-to-r from-blue-600 to-purple-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-all hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                className="rounded-md bg-gradient-to-r from-blue-600 to-purple-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-all hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500" 
                 to="/settings/assistant" 
                 onClick={() => changeOpen(false)}
               >
                 ⚙️ Settings
               </Link>
             )}
+            
+            {/* Clear Chat Button */}
+            {messages.length > 0 && (
+              <button
+                onClick={clearChat}
+                className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-600 shadow-sm transition-all hover:bg-red-50 hover:shadow-md dark:border-red-700 dark:bg-gray-800 dark:text-red-400"
+                title="Clear conversation"
+              >
+                <Trash2 className="inline h-3 w-3 mr-1" />
+                Clear
+              </button>
+            )}
+            
+            {/* Memory Stats Toggle */}
+            <button
+              onClick={() => setShowMemoryStats(!showMemoryStats)}
+              className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-xs font-medium text-gray-600 shadow-sm transition-all hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400"
+              title="Memory stats"
+            >
+              <Info className="h-3 w-3" />
+            </button>
           </div>
         </div>
+
+        {/* Memory Stats Banner */}
+        {showMemoryStats && (
+          <div className="shrink-0 rounded-lg border border-gray-300 bg-gray-50 p-2 text-xs dark:border-gray-600 dark:bg-gray-800">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-gray-700 dark:text-gray-300">Memory Stats:</span>
+              <button 
+                onClick={() => setShowMemoryStats(false)}
+                className="text-gray-500 hover:text-gray-700"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="mt-1 grid grid-cols-3 gap-2 text-gray-600 dark:text-gray-400">
+              <div>
+                <span className="font-semibold">{chatMemory.getStats().totalMessages}</span>
+                <span className="ml-1">messages</span>
+              </div>
+              <div>
+                <span className="font-semibold">{Math.round(chatMemory.getStats().totalSizeBytes / 1024)}</span>
+                <span className="ml-1">KB</span>
+              </div>
+              <div>
+                <span className="font-semibold">{Math.round(chatMemory.getStats().oldestMessageAge / 60000)}</span>
+                <span className="ml-1">min old</span>
+              </div>
+            </div>
+            {chatMemory.getStats().shouldCleanup && (
+              <div className="mt-1 text-orange-600 dark:text-orange-400">
+                ⚠️ Auto-cleanup will run soon
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Conversation Thread with Enhanced UI */}
         <div ref={thread} className="min-h-28 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 text-sm" role="log" aria-label="Conversation">
