@@ -95,7 +95,8 @@ class ErrorLoggingMiddleware(BaseHTTPMiddleware):
         except Exception as exc:
             # Keep an immediate trace reference even if database persistence fails.
             logger.error(
-                "Unhandled request error",
+                "Unhandled request error type=%s path=%s",
+                type(exc).__name__, request.url.path,
                 extra={"trace_id": trace_id, "path": request.url.path,
                        "method": request.method, "error_type": type(exc).__name__},
             )

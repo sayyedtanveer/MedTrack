@@ -56,7 +56,8 @@ class ErrorLogRepository:
             # Error log failures must never break the main request
             # Caller (ErrorLogger) will handle queuing to fallback
             logger.error(
-                "Failed to persist error log",
+                "Failed to persist error log type=%s",
+                type(exc).__name__,
                 extra={
                     "error_type": type(exc).__name__,
                     "trace_id": str(error_log.trace_id),

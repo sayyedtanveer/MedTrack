@@ -19,6 +19,22 @@ from backend.app.interfaces.api.v1.dependencies.auth import get_current_user_pay
 
 
 @pytest.mark.asyncio
+async def test_slow_query_logging_does_not_break_requests(monkeypatch, caplog):
+    from backend.app.infrastructure.persistence import database
+
+    monkeypatch.setattr(database, "SLOW_QUERY_THRESHOLD_MS", -1)
+    engine = database.create_engine("sqlite+aiosqlite:///:memory:", pool_size=1, max_overflow=0)
+    caplog.set_level(logging.WARNING, logger="slow_queries")
+    try:
+        async with engine.connect() as connection:
+            result = await connection.execute(text("SELECT 1"))
+            assert result.scalar_one() == 1
+        assert any(record.name == "slow_queries" for record in caplog.records)
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_query_count_propagates_across_middleware_and_requests(caplog):
     from httpx import ASGITransport, AsyncClient
 
