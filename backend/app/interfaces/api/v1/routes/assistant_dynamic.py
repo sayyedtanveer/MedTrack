@@ -6,8 +6,9 @@ Handles database queries based on natural language
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select, text
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.infrastructure.persistence.models.bom_model import BOMModel
@@ -16,10 +17,15 @@ from backend.app.infrastructure.persistence.models.material_model import Materia
 from backend.app.infrastructure.persistence.models.sales_models import SalesOrderModel
 from backend.app.infrastructure.persistence.models.purchase_order_model import PurchaseOrderModel
 from backend.app.interfaces.api.v1.dependencies.auth import get_current_tenant_id
-from backend.app.interfaces.api.v1.dependencies.session import get_db_session
-from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/assistant/query", tags=["Smart Assistant - Dynamic Queries"])
+
+
+async def _get_db_session(request: Request):
+    """Get database session from container"""
+    factory = request.app.state.container.session_factory
+    async with factory() as session:
+        yield session
 
 
 class DynamicQueryRequest(BaseModel):
@@ -58,7 +64,7 @@ ENTITY_MODELS = {
 async def execute_dynamic_query(
     request: DynamicQueryRequest,
     tenant_id: Annotated[UUID, Depends(get_current_tenant_id)],
-    session: Annotated[AsyncSession, Depends(get_db_session)],
+    session: Annotated[AsyncSession, Depends(_get_db_session)],
 ) -> DynamicQueryResponse:
     """
     Execute dynamic database query based on AI Assistant intent
