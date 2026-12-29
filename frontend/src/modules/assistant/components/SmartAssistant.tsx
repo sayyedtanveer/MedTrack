@@ -16,10 +16,13 @@ import { workflowHelp } from "../services/workflowHelp"
 import { analyzePrompt, createPromptHint, getContextualSuggestions } from "../services/promptEnhancer"
 import { parseQuery, toApiCommand } from "../services/intelligentQueryParser"
 import { parseAdvanced } from "../services/advancedQueryParser"
-import { parseSuperSmart } from "../services/superSmartParser"
 import { chatMemory } from "../services/chatMemoryManager"
 import { SiriOrb } from "./SiriOrb"
 import type { AssistantAction, AssistantResponse, CommandContext, SearchResult } from "../types/assistantTypes"
+
+// Import super smart parser with proper typing
+import type { SuperParsedQuery } from "../services/superSmartParser"
+import { parseSuperSmart } from "../services/superSmartParser"
 
 interface Message {
   id: number
@@ -212,12 +215,14 @@ export function SmartAssistant(): ReactNode {
     if (!text || inFlight.current) return
     
     // Step 1: Use SUPER SMART parser (handles Hindi/Hinglish perfectly)
-    const superParsed = parseSuperSmart(text)
+    const superParsed = parseSuperSmart ? parseSuperSmart(text) : null
     
-    console.log("🧠 Super Smart Parse:", superParsed)
+    if (superParsed) {
+      console.log("🧠 Super Smart Parse:", superParsed)
+    }
     
     // Step 2: If high confidence, try DIRECT DATABASE QUERY
-    if (superParsed.confidence === "high" && (superParsed.intent === "count" || superParsed.intent === "list")) {
+    if (superParsed && superParsed.confidence === "high" && (superParsed.intent === "count" || superParsed.intent === "list")) {
       if (superParsed.entity !== "unknown") {
         void perform(async () => {
           try {
@@ -266,7 +271,7 @@ export function SmartAssistant(): ReactNode {
     }
     
     // Step 3: Medium confidence - show interpretation and try database
-    if (superParsed.confidence === "medium" && superParsed.entity !== "unknown") {
+    if (superParsed && superParsed.confidence === "medium" && superParsed.entity !== "unknown") {
       append({ source: "user", text })
       append({
         source: "assistant",
@@ -308,7 +313,7 @@ export function SmartAssistant(): ReactNode {
     }
     
     // Step 4: Low confidence - provide helpful suggestions
-    if (superParsed.confidence === "low") {
+    if (superParsed && superParsed.confidence === "low") {
       const contextSuggestions = getContextualSuggestions(pathname, currentWorkOrder, bomContext)
       
       append({ source: "user", text })
