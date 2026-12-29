@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
-import { Bot, Mic, MicOff, Send } from "lucide-react"
+import { Bot, Mic, MicOff, Send, Sparkles, Volume2, VolumeX, Zap } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -213,75 +213,171 @@ export function SmartAssistant(): ReactNode {
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button
-          className="fixed bottom-20 left-3 z-40 gap-2 rounded-full shadow-lg md:bottom-6 md:left-auto md:right-6"
-          aria-label="Open MedTrack Assistant"
+          className="group fixed bottom-20 left-3 z-40 gap-2 rounded-full bg-gradient-to-r from-blue-600 to-purple-600 shadow-lg transition-all hover:scale-110 hover:shadow-xl active:scale-95 md:bottom-6 md:left-auto md:right-6"
+          aria-label="Open MedTrack AI Assistant"
         >
-          <Bot className="h-5 w-5" aria-hidden="true" />
-          <span className="hidden sm:inline">Assistant</span>
+          <Sparkles className="h-5 w-5 animate-pulse" aria-hidden="true" />
+          <span className="hidden text-white sm:inline">AI Assistant</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1rem)] max-w-xl flex-col gap-3 overflow-hidden rounded-xl sm:w-full">
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1rem)] max-w-xl flex-col gap-3 overflow-hidden rounded-xl border-2 border-blue-200 shadow-2xl sm:w-full dark:border-blue-800">
         <DialogHeader className="shrink-0 pr-6">
-          <DialogTitle>MedTrack Assistant</DialogTitle>
-          <DialogDescription>Ask how to use MedTrack, look up ERP details, or start a transaction.</DialogDescription>
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-purple-600 shadow-md">
+              <Bot className="h-7 w-7 text-white" />
+            </div>
+            <div>
+              <DialogTitle className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-xl font-bold text-transparent">
+                MedTrack AI Assistant
+              </DialogTitle>
+              <DialogDescription className="flex items-center gap-1 text-xs">
+                <Zap className="h-3 w-3 text-yellow-500" />
+                <span>Powered by intelligent voice & text</span>
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-          {voice.canRecognize && <label className="flex items-center gap-2">Voice language
-            <select className="rounded border bg-background p-1 text-foreground" value={voice.language}
-              onChange={event => voice.setLanguage(event.target.value === "hi-IN" ? "hi-IN" : "en-IN")}
-              disabled={voice.listening || voice.openingMicrophone || voice.voicePending}>
-              <option value="en-IN">English / Hinglish</option>
-              <option value="hi-IN">Hindi</option>
-            </select>
-          </label>}
-          {voice.canSpeak && <label className="flex items-center gap-2">
-            <input type="checkbox" checked={voice.readReplies} onChange={event => voice.changeReadReplies(event.target.checked)} />
-            Read replies aloud
-          </label>}
-          {hasPermission("rbac:write") && (
-            <Link className="text-primary underline-offset-4 hover:underline" to="/settings/assistant" onClick={() => changeOpen(false)}>
-              Assistant Management
-            </Link>
-          )}
+        
+        {/* Smart Control Panel */}
+        <div className="shrink-0 rounded-lg border border-blue-200 bg-gradient-to-r from-blue-50 via-purple-50 to-pink-50 p-3 shadow-sm dark:border-blue-800 dark:from-blue-950/20 dark:via-purple-950/20 dark:to-pink-950/20">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            {voice.canRecognize && (
+              <div className="flex items-center gap-2">
+                <Mic className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                <select 
+                  className="rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-900 shadow-sm transition-all hover:border-blue-400 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-blue-700 dark:bg-gray-800 dark:text-gray-100" 
+                  value={voice.language}
+                  onChange={event => voice.setLanguage(event.target.value === "hi-IN" ? "hi-IN" : "en-IN")}
+                  disabled={voice.listening || voice.openingMicrophone || voice.voicePending}
+                  aria-label="Voice language selection"
+                >
+                  <option value="en-IN">🇮🇳 English / Hinglish</option>
+                  <option value="hi-IN">🇮🇳 हिंदी (Hindi)</option>
+                </select>
+              </div>
+            )}
+            
+            {voice.canSpeak && (
+              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-green-300 bg-white px-3 py-1.5 shadow-sm transition-all hover:border-green-400 hover:shadow-md dark:border-green-700 dark:bg-gray-800">
+                {voice.readReplies ? (
+                  <Volume2 className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5 text-gray-400" />
+                )}
+                <input 
+                  type="checkbox" 
+                  checked={voice.readReplies} 
+                  onChange={event => voice.changeReadReplies(event.target.checked)}
+                  className="sr-only"
+                />
+                <span className="text-xs font-medium">Voice Response</span>
+              </label>
+            )}
+            
+            {hasPermission("rbac:write") && (
+              <Link 
+                className="ml-auto rounded-md bg-gradient-to-r from-blue-600 to-purple-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-all hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                to="/settings/assistant" 
+                onClick={() => changeOpen(false)}
+              >
+                ⚙️ Settings
+              </Link>
+            )}
+          </div>
         </div>
+
+        {/* Conversation Thread with Enhanced UI */}
         <div ref={thread} className="min-h-28 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 text-sm" role="log" aria-label="Conversation">
-          {!messages.length && <p className="text-muted-foreground">Try “search SO-123”, “stock dikhao”, or “खरीद आदेश बनाओ”.</p>}
+          {!messages.length && (
+            <div className="space-y-4 text-center">
+              <div className="flex justify-center">
+                <div className="rounded-full bg-gradient-to-br from-blue-100 to-purple-100 p-6 shadow-inner dark:from-blue-900/30 dark:to-purple-900/30">
+                  <Bot className="h-12 w-12 animate-bounce text-blue-600 dark:text-blue-400" />
+                </div>
+              </div>
+              <p className="text-base font-semibold text-gray-700 dark:text-gray-300">नमस्ते! How can I help you today?</p>
+              <div className="space-y-3 text-xs">
+                <p className="font-semibold text-gray-600 dark:text-gray-400">Try saying or tapping:</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    onClick={() => setDraft("Show me work order status")}
+                    className="group rounded-full bg-gradient-to-r from-blue-100 to-blue-200 px-4 py-2 text-xs font-medium text-blue-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-blue-900/30 dark:to-blue-800/30 dark:text-blue-300"
+                  >
+                    <span className="flex items-center gap-1">
+                      📊 "Work order status"
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => setDraft("Search SO-123")}
+                    className="group rounded-full bg-gradient-to-r from-purple-100 to-purple-200 px-4 py-2 text-xs font-medium text-purple-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-purple-900/30 dark:to-purple-800/30 dark:text-purple-300"
+                  >
+                    <span className="flex items-center gap-1">
+                      🔍 "Search SO-123"
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => setDraft("Stock levels dikhao")}
+                    className="group rounded-full bg-gradient-to-r from-green-100 to-green-200 px-4 py-2 text-xs font-medium text-green-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-green-900/30 dark:to-green-800/30 dark:text-green-300"
+                  >
+                    <span className="flex items-center gap-1">
+                      📦 "Stock levels"
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => setDraft("BOM dikhao")}
+                    className="group rounded-full bg-gradient-to-r from-orange-100 to-orange-200 px-4 py-2 text-xs font-medium text-orange-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-orange-900/30 dark:to-orange-800/30 dark:text-orange-300"
+                  >
+                    <span className="flex items-center gap-1">
+                      📋 "BOM details"
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          
           {messages.map(message => (
-            <div key={message.id} className={message.source === "user"
-              ? "ml-8 rounded-lg bg-primary/10 p-3"
-              : "mr-4 rounded-lg border bg-muted/30 p-3"}>
+            <div key={message.id} className={
+              message.source === "user"
+                ? "ml-8 animate-slideInRight rounded-2xl rounded-br-sm bg-gradient-to-br from-blue-500 to-blue-600 p-3 text-white shadow-md"
+                : "mr-4 animate-slideInLeft rounded-2xl rounded-bl-sm border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            }>
               <p className="whitespace-pre-wrap break-words">{message.text}</p>
               {message.details?.map(detail => (
                 <details key={detail.label} className="mt-2">
-                  <summary className="cursor-pointer font-medium text-primary">{detail.label}</summary>
-                  <p className="mt-1 whitespace-pre-wrap break-words">{detail.lines.join("\n")}</p>
+                  <summary className="cursor-pointer font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400">{detail.label}</summary>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-gray-700 dark:text-gray-300">{detail.lines.join("\n")}</p>
                 </details>
               ))}
               {!!message.results?.length && <ul className="mt-2 space-y-2">
                 {message.results.map(row => <li key={row.id}>
-                  <Link className="font-medium text-primary hover:underline" to={row.href} onClick={() => changeOpen(false)}>{row.label}</Link>
-                  {row.detail && <p className="text-xs text-muted-foreground">{row.detail}</p>}
+                  <Link className="font-medium text-blue-600 hover:underline dark:text-blue-400" to={row.href} onClick={() => changeOpen(false)}>{row.label}</Link>
+                  {row.detail && <p className="text-xs text-gray-600 dark:text-gray-400">{row.detail}</p>}
                 </li>)}
               </ul>}
-              {message.checklist && <div className="mt-2">
-                <p className="font-medium">Transaction preview</p>
-                <ul className="ml-4 list-disc text-muted-foreground">
+              {message.checklist && <div className="mt-2 rounded-lg bg-blue-50 p-2 dark:bg-blue-900/20">
+                <p className="font-medium text-gray-700 dark:text-gray-300">Transaction preview</p>
+                <ul className="ml-4 list-disc text-xs text-gray-600 dark:text-gray-400">
                   {message.checklist.map(item => <li key={item}>{item}</li>)}
                 </ul>
               </div>}
               {message.destination && <Link to={message.destination} onClick={() => changeOpen(false)}
-                className="mt-2 inline-block font-medium text-primary hover:underline">
-                {message.checklist ? "Continue to the ERP form" : "Open module"}
+                className="mt-2 inline-block rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md">
+                {message.checklist ? "Continue to form →" : "Open module →"}
               </Link>}
               {message === latest && !busy && pending?.choices.length ? (
-                <div className="mt-2 space-y-2">
+                <div className="mt-3 space-y-2">
                   <div className="flex flex-wrap gap-2">
                     {pending.choices.slice(0, 5).map(action => (
-                      <Button key={action.id} variant="outline" size="sm" onClick={() => choose(action)}>{action.label}</Button>
+                      <Button key={action.id} variant="outline" size="sm" 
+                        className="border-blue-300 text-blue-700 transition-all hover:bg-blue-50 hover:shadow-sm dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-900/20"
+                        onClick={() => choose(action)}>
+                        {action.label}
+                      </Button>
                     ))}
                   </div>
                   {pending.choices.length > 5 && <select aria-label="More assistant actions"
-                    className="max-w-full rounded border bg-background p-2"
+                    className="max-w-full rounded-md border border-gray-300 bg-white p-2 text-sm shadow-sm transition-all hover:border-gray-400 dark:border-gray-600 dark:bg-gray-800"
                     value="" onChange={event => {
                       const action = pending.choices.find(item => item.id === event.target.value)
                       if (action) choose(action)
@@ -290,35 +386,113 @@ export function SmartAssistant(): ReactNode {
                     {pending.choices.slice(5).map(action => <option key={action.id} value={action.id}>{action.label}</option>)}
                   </select>}
                   {pending.learning_available ? <label className="flex items-center gap-2 text-xs">
-                    <input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} />
-                    Remember this phrase for me
-                  </label> : <p className="text-xs text-muted-foreground">Saved learning is unavailable.</p>}
+                    <input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} 
+                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-500" />
+                    <span className="text-gray-600 dark:text-gray-400">Remember this phrase for me</span>
+                  </label> : <p className="text-xs text-gray-500 dark:text-gray-500">Saved learning is unavailable.</p>}
                 </div>
               ) : null}
             </div>
           ))}
-          {busy && <p role="status">Working on your request…</p>}
+          {busy && (
+            <div role="status" className="flex items-center gap-2 text-gray-600 dark:text-gray-400">
+              <div className="h-2 w-2 animate-bounce rounded-full bg-blue-600" style={{ animationDelay: "0ms" }}></div>
+              <div className="h-2 w-2 animate-bounce rounded-full bg-purple-600" style={{ animationDelay: "150ms" }}></div>
+              <div className="h-2 w-2 animate-bounce rounded-full bg-pink-600" style={{ animationDelay: "300ms" }}></div>
+              <span className="text-sm">Processing...</span>
+            </div>
+          )}
         </div>
-        {(voice.captureStatus || voice.playbackStatus) && <p role="status" className="shrink-0 text-xs text-muted-foreground">
-          {voice.captureStatus || voice.playbackStatus}
-        </p>}
-        {(error || voice.voiceError || voice.playbackError) && (
-          <p role="alert" className="shrink-0 text-sm text-destructive">{error || voice.voiceError || voice.playbackError}</p>
+
+        {/* Status Messages */}
+        {(voice.captureStatus || voice.playbackStatus) && (
+          <div role="status" className="flex shrink-0 items-center gap-2 rounded-lg bg-blue-50 p-2 text-xs text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
+            <div className="h-2 w-2 animate-pulse rounded-full bg-blue-600"></div>
+            {voice.captureStatus || voice.playbackStatus}
+          </div>
         )}
+        
+        {(error || voice.voiceError || voice.playbackError) && (
+          <div role="alert" className="flex shrink-0 items-center gap-2 rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-900/20 dark:text-red-300">
+            <span className="text-base">⚠️</span>
+            {error || voice.voiceError || voice.playbackError}
+          </div>
+        )}
+
+        {/* Input Form with Enhanced Voice Button */}
         <form className="flex shrink-0 gap-2" onSubmit={submit}>
-          <Input value={draft} maxLength={320} disabled={busy} onChange={event => setDraft(event.target.value)}
-            aria-label="Assistant command" placeholder="Type a command" />
-          {voice.canRecognize && <Button type="button" variant="outline" size="icon"
-            disabled={busy || voice.voicePending} aria-pressed={voice.listening}
-            onClick={voice.toggleListening}
-            aria-label={voice.openingMicrophone ? "Cancel opening microphone" : voice.listening ? "Stop listening" : "Start voice input"}>
-            {voice.listening || voice.openingMicrophone ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-          </Button>}
-          <Button type="submit" size="icon" disabled={busy || !draft.trim()} aria-label="Send command">
+          <Input 
+            value={draft} 
+            maxLength={320} 
+            disabled={busy} 
+            onChange={event => setDraft(event.target.value)}
+            aria-label="Assistant command" 
+            placeholder={voice.listening ? "Listening..." : "Type or speak your command"}
+            className="border-gray-300 shadow-sm transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600"
+          />
+          {voice.canRecognize && (
+            <Button 
+              type="button" 
+              variant="outline" 
+              size="icon"
+              disabled={busy || voice.voicePending} 
+              aria-pressed={voice.listening}
+              onClick={voice.toggleListening}
+              aria-label={voice.openingMicrophone ? "Cancel opening microphone" : voice.listening ? "Stop listening" : "Start voice input"}
+              className={`shrink-0 transition-all ${
+                voice.listening || voice.openingMicrophone
+                  ? "animate-pulse border-red-500 bg-red-50 text-red-600 shadow-lg hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400"
+                  : "border-blue-300 text-blue-600 shadow-sm hover:bg-blue-50 hover:shadow-md dark:border-blue-700 dark:text-blue-400"
+              }`}
+            >
+              {voice.listening || voice.openingMicrophone ? (
+                <MicOff className="h-5 w-5 animate-pulse" />
+              ) : (
+                <Mic className="h-5 w-5" />
+              )}
+            </Button>
+          )}
+          <Button 
+            type="submit" 
+            size="icon" 
+            disabled={busy || !draft.trim()} 
+            aria-label="Send command"
+            className="shrink-0 bg-gradient-to-r from-blue-600 to-purple-600 shadow-sm transition-all hover:shadow-md active:scale-95 disabled:opacity-50"
+          >
             <Send className="h-4 w-4" />
           </Button>
         </form>
       </DialogContent>
+
+      {/* Add custom animations */}
+      <style dangerouslySetInnerHTML={{ __html: `
+        @keyframes slideInRight {
+          from {
+            opacity: 0;
+            transform: translateX(20px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+        @keyframes slideInLeft {
+          from {
+            opacity: 0;
+            transform: translateX(-20px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+        .animate-slideInRight {
+          animation: slideInRight 0.3s ease-out;
+        }
+        .animate-slideInLeft {
+          animation: slideInLeft 0.3s ease-out;
+        }
+      `}} />
     </Dialog>
   )
 }
