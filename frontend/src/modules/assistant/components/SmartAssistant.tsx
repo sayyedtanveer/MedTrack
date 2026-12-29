@@ -17,6 +17,7 @@ import { analyzePrompt, createPromptHint, getContextualSuggestions } from "../se
 import { parseQuery, toApiCommand } from "../services/intelligentQueryParser"
 import { parseAdvanced } from "../services/advancedQueryParser"
 import { chatMemory } from "../services/chatMemoryManager"
+import { SiriOrb } from "./SiriOrb"
 import type { AssistantAction, AssistantResponse, CommandContext, SearchResult } from "../types/assistantTypes"
 
 interface Message {
@@ -58,13 +59,14 @@ export function SmartAssistant(): ReactNode {
 
   // Auto-greet when dialog opens
   useEffect(() => {
-    if (open && voice.canSpeak && voice.readRepliesEnabled && messages.length === 0) {
-      // Speak greeting when dialog opens
+    if (open && voice.canSpeak && messages.length === 0) {
+      // Speak greeting when dialog opens (always, not just when readReplies is on)
       setTimeout(() => {
-        voice.speak("नमस्ते! Ask your query. You can speak or type.")
-      }, 500)
+        const greeting = "नमस्ते! Ask your query. You can speak or type."
+        voice.speak(greeting)
+      }, 800)
     }
-  }, [open, voice, messages.length])
+  }, [open, voice.canSpeak])
 
   function append(message: Omit<Message, "id">): void {
     const id = ++nextId.current
@@ -467,30 +469,42 @@ export function SmartAssistant(): ReactNode {
         {/* Conversation Thread with Enhanced UI */}
         <div ref={thread} className="min-h-28 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 text-sm" role="log" aria-label="Conversation">
           {!messages.length && (
-            <div className="space-y-4 text-center">
-              <div className="flex justify-center">
-                <div className="rounded-full bg-gradient-to-br from-blue-100 to-purple-100 p-6 shadow-inner dark:from-blue-900/30 dark:to-purple-900/30">
-                  <Bot className="h-12 w-12 animate-bounce text-blue-600 dark:text-blue-400" />
-                </div>
+            <div className="space-y-6">
+              {/* 3D Siri Orb */}
+              <SiriOrb 
+                isListening={voice.listening}
+                isOpening={voice.openingMicrophone}
+                onTap={voice.toggleListening}
+              />
+              
+              {/* Welcome Message */}
+              <div className="text-center">
+                <p className="text-base font-semibold text-gray-700 dark:text-gray-300">
+                  नमस्ते! How can I help you today?
+                </p>
+                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                  Tap the orb to speak, or type your question below
+                </p>
               </div>
-              <p className="text-base font-semibold text-gray-700 dark:text-gray-300">नमस्ते! How can I help you today?</p>
+              
+              {/* Quick Action Chips */}
               <div className="space-y-3 text-xs">
-                <p className="font-semibold text-gray-600 dark:text-gray-400">Try saying or tapping:</p>
+                <p className="text-center font-semibold text-gray-600 dark:text-gray-400">Try saying or tapping:</p>
                 <div className="flex flex-wrap justify-center gap-2">
                   <button
-                    onClick={() => setDraft("Show me work order status")}
+                    onClick={() => setDraft("kitne BOMs hai system me?")}
                     className="group rounded-full bg-gradient-to-r from-blue-100 to-blue-200 px-4 py-2 text-xs font-medium text-blue-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-blue-900/30 dark:to-blue-800/30 dark:text-blue-300"
                   >
                     <span className="flex items-center gap-1">
-                      📊 "Work order status"
+                      📊 "How many BOMs?"
                     </span>
                   </button>
                   <button
-                    onClick={() => setDraft("Search SO-123")}
+                    onClick={() => setDraft("saare work orders dikhao")}
                     className="group rounded-full bg-gradient-to-r from-purple-100 to-purple-200 px-4 py-2 text-xs font-medium text-purple-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-purple-900/30 dark:to-purple-800/30 dark:text-purple-300"
                   >
                     <span className="flex items-center gap-1">
-                      🔍 "Search SO-123"
+                      🏭 "Show work orders"
                     </span>
                   </button>
                   <button
@@ -502,11 +516,11 @@ export function SmartAssistant(): ReactNode {
                     </span>
                   </button>
                   <button
-                    onClick={() => setDraft("BOM dikhao")}
+                    onClick={() => setDraft("pending sales orders")}
                     className="group rounded-full bg-gradient-to-r from-orange-100 to-orange-200 px-4 py-2 text-xs font-medium text-orange-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-orange-900/30 dark:to-orange-800/30 dark:text-orange-300"
                   >
                     <span className="flex items-center gap-1">
-                      📋 "BOM details"
+                      📋 "Pending orders"
                     </span>
                   </button>
                 </div>
