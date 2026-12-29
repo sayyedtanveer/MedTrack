@@ -1,3 +1,4 @@
+import { useRealtimeConnection, notificationPollingInterval } from "@/components/notifications/RealtimeNotificationsBridge"
 import { type FormEvent, useMemo, useState } from "react"
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 import { Bell, CreditCard, Headset, LayoutDashboard, LogOut, Menu, Package2, PlusCircle, ReceiptText, RefreshCcw, UserCircle2, X } from "lucide-react"
@@ -35,6 +36,7 @@ export default function ClientLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const realtimeConnected = useRealtimeConnection()
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [search, setSearch] = useState("")
   const { user, logout } = useAuthStore()
@@ -42,7 +44,8 @@ export default function ClientLayout() {
   const notificationsQuery = useQuery({
     queryKey: ["client-notifications"],
     queryFn: () => clientService.listNotifications({ page: 1, page_size: 8 }),
-    refetchInterval: 30000,
+    refetchInterval: notificationPollingInterval(realtimeConnected),
+    staleTime: 30_000,
   })
 
   const markNotificationRead = useMutation({

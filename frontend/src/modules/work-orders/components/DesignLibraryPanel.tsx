@@ -7,15 +7,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { ClientHistoryFiles, historyError } from '@/modules/sales/components/ClientHistoryFiles'
 import { DesignLibraryUpload } from './DesignLibraryUpload'
 import { designLibraryApi, type LibraryFile } from '../services/designLibrary'
-export function DesignLibraryPanel({ workOrderId = '', lines = [], onLinked }: {
-  workOrderId?: string; lines?: { id: string; product_name?: string; product_id?: string }[]; onLinked?: () => void
+export function DesignLibraryPanel({ workOrderId = '', lines = [], onLinked, initialSearch = '' }: {
+  workOrderId?: string; lines?: { id: string; product_name?: string; product_id?: string }[]; onLinked?: () => void; initialSearch?: string
 }) {
   const cache = useQueryClient()
-  const [input, setInput] = useState(''), [query, setQuery] = useState(''), [offset, setOffset] = useState(0)
+  const [input, setInput] = useState(initialSearch), [query, setQuery] = useState(initialSearch), [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState<LibraryFile | null>(null), [target, setTarget] = useState(workOrderId)
   const [woInput, setWoInput] = useState(''), [woQuery, setWoQuery] = useState(''), [line, setLine] = useState('')
   const [permission, setPermission] = useState(false), [print, setPrint] = useState(true), [pack, setPack] = useState(false)
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('')
+  useEffect(() => { setInput(initialSearch) }, [initialSearch])
   useEffect(() => { const timer = setTimeout(() => { setQuery(input); setOffset(0) }, 300); return () => clearTimeout(timer) }, [input])
   useEffect(() => { const timer = setTimeout(() => setWoQuery(woInput), 300); return () => clearTimeout(timer) }, [woInput])
   const result = useQuery({ queryKey: ['design-library', query, offset], queryFn: () => designLibraryApi.search(query, offset), staleTime: 0 })

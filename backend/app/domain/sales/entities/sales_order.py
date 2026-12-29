@@ -62,6 +62,7 @@ class SalesOrder(AggregateRoot):
         deleted_at: datetime | None = None,
         created_at: datetime | None = None,
         updated_at: datetime | None = None,
+        priority: str = "NORMAL",
     ):
         """Initialize Sales Order."""
         super().__init__(
@@ -88,6 +89,7 @@ class SalesOrder(AggregateRoot):
         
         # Status
         self.status = _coerce_order_status(status)
+        self.priority = priority
         self.payment_status = (
             payment_status if isinstance(payment_status, PaymentStatus) else PaymentStatus(str(payment_status).lower())
         )
@@ -431,6 +433,7 @@ class SalesOrder(AggregateRoot):
             "delivery_date": self.delivery_date.isoformat(),
             "status": self.status.name,
             "payment_status": self.payment_status.name,
+            "priority": self.priority,
             "subtotal": str(self.subtotal),
             "discount_amount": str(self.discount_amount),
             "tax_amount": str(self.tax_amount),

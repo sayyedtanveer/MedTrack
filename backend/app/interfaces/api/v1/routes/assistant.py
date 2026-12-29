@@ -1,0 +1,298 @@
+from dataclasses import asdict
+from typing import Annotated, AsyncIterator
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy.exc import DBAPIError
+from starlette.concurrency import run_in_threadpool
+
+from backend.app.application.assistant.service import ALGORITHM, TENANT_SCOPE, AssistantService
+from backend.app.application.finance.catalog_sales_report import catalog_sales_report
+from backend.app.application.rbac.service import get_effective_role_permissions, normalize_role_name
+from backend.app.domain.assistant.intent import normalize
+from backend.app.domain.assistant.registry import REGISTRY, Action
+from backend.app.domain.shared.permissions import Permission
+from backend.app.domain.tenant.value_objects.role import Role
+from backend.app.infrastructure.assistant.speech import (
+    MAX_PCM_BYTES,
+    VoiceLanguage,
+    VoiceUnavailableError,
+    transcribe,
+    voice_models,
+)
+from backend.app.infrastructure.persistence.repositories.assistant_repository import AssistantRepository
+from backend.app.interfaces.api.v1.dependencies.auth import (
+    get_current_role,
+    get_current_tenant_id,
+    get_current_user_id,
+    get_current_user_payload,
+)
+from backend.app.interfaces.api.v1.dependencies.permissions import require_permission
+from backend.app.interfaces.api.v1.schemas.assistant_schemas import (
+    AssistantAdminResponse,
+    AssistantClarificationRequest,
+    AssistantCommandRequest,
+    AssistantModelResponse,
+    AssistantResponse,
+    AssistantTranscript,
+    AssistantVoiceOptions,
+    KnowledgeRequest,
+    ReviewRequest,
+)
+from backend.app.middleware.rate_limiting import limiter
+
+router = APIRouter(prefix="/assistant", tags=["Smart Assistant"])
+ACTION_PERMISSIONS = {
+    "sales": Permission.SALES_READ,
+    "sales_summary": Permission.SALES_READ,
+    "clients": Permission.SALES_READ,
+    "inventory": Permission.INVENTORY_READ,
+    "manufacturing": Permission.MANUFACTURING_READ,
+    "work_progress": Permission.MANUFACTURING_READ,
+    "procurement": Permission.PROCUREMENT_READ,
+    "quality": Permission.QUALITY_READ,
+    "finance": Permission.INVOICE_VIEW,
+    "bom": Permission.MANUFACTURING_READ,
+    "bom_details": Permission.MANUFACTURING_READ,
+    "bom_versions": Permission.MANUFACTURING_READ,
+    "products": Permission.INVENTORY_READ,
+    "deliveries": Permission.SALES_READ,
+    "suppliers": Permission.PROCUREMENT_READ,
+    "receipts": Permission.PROCUREMENT_READ,
+    "rfqs": Permission.PROCUREMENT_READ,
+    "material_requests": Permission.PROCUREMENT_READ,
+    "supplier_invoices": Permission.SUPPLIER_INVOICE_VIEW,
+    "dies": Permission.MANUFACTURING_READ,
+    "reports": Permission.REPORTS_READ,
+    "planning": Permission.MANUFACTURING_READ,
+    "create_sales": Permission.SALES_WRITE,
+    "create_purchase": Permission.PROCUREMENT_WRITE,
+    "create_work": Permission.MANUFACTURING_WRITE,
+}
+
+
+async def assistant_repository(
+    request: Request,
+    tenant_id: Annotated[UUID, Depends(get_current_tenant_id)],
+    user_id: Annotated[UUID, Depends(get_current_user_id)],
+    role: Annotated[str, Depends(get_current_role)],
+    payload: Annotated[dict, Depends(get_current_user_payload)],
+) -> AsyncIterator[AssistantRepository]:
+    if normalize_role_name(role) in {Role.CLIENT, Role.SUPPLIER} or payload.get("sid") or payload.get("cid"):
+        raise HTTPException(403, "Assistant access denied")
+    async with request.app.state.container.session_factory() as session:
+        yield AssistantRepository(session, tenant_id, user_id)
+
+
+Repository = Annotated[AssistantRepository, Depends(assistant_repository)]
+
+
+async def available_actions(repo: Repository, role: Annotated[str, Depends(get_current_role)]) -> dict[str, Action]:
+    permissions = await get_effective_role_permissions(repo.session, repo.tenant_id, role)
+    actions = {
+        action_id: action for action_id, action in REGISTRY.actions.items()
+        if action_id in ACTION_PERMISSIONS and permissions.allows(ACTION_PERMISSIONS[action_id].value)
+    }
+    if normalize_role_name(role) in {Role.ADMIN, Role.TENANT_ADMIN}:
+        actions["design_documents"] = REGISTRY.actions["design_documents"]
+    if actions:
+        actions["workflow_help"] = REGISTRY.actions["workflow_help"]
+    if any(action.kind == "search" for action in actions.values()):
+        return {"search": REGISTRY.actions["search"], **actions}
+    return actions
+
+
+Actions = Annotated[dict[str, Action], Depends(available_actions)]
+
+
+@router.get("/voice", response_model=AssistantVoiceOptions)
+async def voice_options(actions: Actions) -> AssistantVoiceOptions:
+    models = await run_in_threadpool(voice_models) if actions else {}
+    return AssistantVoiceOptions(languages=list(models))
+
+
+@router.post("/voice/transcribe", response_model=AssistantTranscript)
+@limiter.limit("12/minute")
+async def transcribe_voice(
+    request: Request, response: Response, actions: Actions, language: VoiceLanguage,
+) -> AssistantTranscript:
+    if not actions:
+        raise HTTPException(403, "Assistant access denied")
+    models = await run_in_threadpool(voice_models)
+    if language not in models:
+        raise HTTPException(503, "MedTrack voice transcription is unavailable for the selected language.")
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "audio/pcm":
+        raise HTTPException(415, "Expected a PCM voice recording.")
+
+    audio = bytearray()
+    async for chunk in request.stream():
+        if len(audio) + len(chunk) > MAX_PCM_BYTES:
+            raise HTTPException(413, "Voice commands can be up to 12 seconds long.")
+        audio.extend(chunk)
+    if not audio or len(audio) % 2:
+        raise HTTPException(422, "The microphone did not provide a valid recording.")
+
+    try:
+        transcript = await transcribe(models[language], bytes(audio))
+    except VoiceUnavailableError as exc:
+        raise HTTPException(503, "MedTrack could not load the speech model. Try again or type your command.") from exc
+    response.headers["Cache-Control"] = "no-store"
+    return AssistantTranscript(transcript=transcript)
+
+
+def _missing_schema(exc: DBAPIError) -> bool:
+    return getattr(exc.orig, "sqlstate", None) == "42P01"
+
+
+async def _assistant_answer(result: dict, repo: AssistantRepository) -> dict:
+    if result.get("action", {}).get("id") != "sales_summary":
+        return result
+    answer = await catalog_sales_report(
+        repo.session, repo.tenant_id, result["query"], result.get("period", "all"),
+    )
+    return {**result, "kind": "answer", "answer": answer}
+
+
+@router.post("/commands", response_model=AssistantResponse)
+async def command(body: AssistantCommandRequest, repo: Repository, actions: Actions) -> dict:
+    if not actions:
+        return {"kind": "unavailable"}
+    arguments = (
+        body.text, body.previous_action, body.previous_query, body.awaiting_query,
+        body.current_work_order_id, body.catalog_context, body.previous_bom_version,
+    )
+    try:
+        result = await AssistantService(repo, repo.user_id, actions).resolve(*arguments)
+        if result["kind"] == "clarify":
+            await repo.session.commit()
+    except DBAPIError as exc:
+        if not _missing_schema(exc):
+            raise
+        await repo.session.rollback()
+        result = await AssistantService(None, repo.user_id, actions).resolve(*arguments)
+        result = {**result, "learning_available": False}
+    return await _assistant_answer(result, repo)
+
+
+@router.post("/clarifications/{clarification_id}", response_model=AssistantResponse)
+async def confirm(clarification_id: UUID, body: AssistantClarificationRequest, repo: Repository, actions: Actions) -> dict:
+    try:
+        result = await AssistantService(repo, repo.user_id, actions).confirm(
+            clarification_id, body.action_id, body.remember
+        )
+        if result["kind"] == "action":
+            await repo.session.commit()
+    except DBAPIError as exc:
+        if not _missing_schema(exc):
+            raise
+        raise HTTPException(503, "Assistant storage is unavailable") from exc
+    return await _assistant_answer(result, repo)
+
+
+admin = APIRouter(prefix="/admin", dependencies=[Depends(require_permission(Permission.RBAC_WRITE.value))])
+
+
+async def _ensure_storage(repo: Repository) -> None:
+    try:
+        await repo.list("model", scope=TENANT_SCOPE, limit=1)
+    except DBAPIError as exc:
+        if not _missing_schema(exc):
+            raise
+        raise HTTPException(503, "Assistant storage is unavailable") from exc
+
+
+@admin.get("", response_model=AssistantAdminResponse)
+async def administration(repo: Repository) -> dict:
+    await _ensure_storage(repo)
+    result: dict = {"actions": [asdict(action) for action in REGISTRY.actions.values()]}
+    for kind, field in (("pattern", "patterns"), ("synonym", "synonyms"), ("article", "articles")):
+        rows = await repo.list(kind, scope=TENANT_SCOPE, limit=500)
+        value_key = "action_id" if kind == "pattern" else "value"
+        result[field] = [{"phrase": row.key, "value": row.payload[value_key]} for row in rows]
+    result["unrecognized"] = [
+        {**row.payload, "id": row.key, "created_at": row.created_at}
+        for row in await repo.list("clarification", scope=None, limit=100)
+    ]
+    result["models"] = [
+        {
+            "version": row.key,
+            "algorithm": row.payload.get("algorithm", ALGORITHM),
+            "sample_count": row.payload.get("sample_count", len(REGISTRY.examples) + len(row.payload.get("samples", []))),
+        }
+        for row in await repo.list("model", scope=TENANT_SCOPE)
+    ]
+    return result
+
+
+@admin.put("/knowledge", status_code=204)
+async def save_knowledge(body: KnowledgeRequest, repo: Repository) -> Response:
+    await _ensure_storage(repo)
+    phrase = normalize(body.phrase)
+    if not phrase or len(phrase) > 320:
+        raise HTTPException(422, "Enter a phrase containing letters or numbers")
+    value = body.value.strip()
+    if body.kind == "pattern":
+        if value not in REGISTRY.actions:
+            raise HTTPException(422, "Choose a registered action")
+        if match_builtin(phrase):
+            raise HTTPException(422, "This phrase already identifies a built-in action")
+        payload = {"action_id": value}
+    elif body.kind == "synonym":
+        canonical = normalize(value)
+        if not canonical or len(canonical) > 320 or canonical == phrase:
+            raise HTTPException(422, "Enter a different canonical phrase")
+        payload = {"value": canonical}
+    else:
+        payload = {"value": value}
+    await repo.save(body.kind, TENANT_SCOPE, phrase, payload)
+    await repo.session.commit()
+    return Response(status_code=204)
+
+
+def match_builtin(phrase: str) -> bool:
+    return phrase in REGISTRY.examples
+
+
+@admin.delete("/knowledge", status_code=204)
+async def archive_knowledge(kind: str, phrase: str, repo: Repository) -> Response:
+    await _ensure_storage(repo)
+    if kind not in {"pattern", "synonym", "article"}:
+        raise HTTPException(422, "Invalid knowledge type")
+    row = await repo.find(kind, TENANT_SCOPE, normalize(phrase), lock=True)
+    if row is None:
+        raise HTTPException(404, "Knowledge entry not found")
+    repo.archive(row)
+    await repo.session.commit()
+    return Response(status_code=204)
+
+
+@admin.post("/unrecognized/{clarification_id}", status_code=204)
+async def review(clarification_id: UUID, body: ReviewRequest, repo: Repository) -> Response:
+    await _ensure_storage(repo)
+    row = await repo.find_clarification_for_review(str(clarification_id))
+    if row is None:
+        raise HTTPException(404, "Command not found")
+    payload = row.payload
+    if payload["status"] in {"approved", "dismissed"}:
+        raise HTTPException(409, "Command already reviewed")
+    if body.action_id:
+        if body.action_id not in REGISTRY.actions or match_builtin(payload["phrase"]):
+            raise HTTPException(422, "Choose a registered action for a new phrase")
+        await repo.save("pattern", TENANT_SCOPE, payload["phrase"], {"action_id": body.action_id})
+    await repo.save(
+        "clarification", row.scope, row.key,
+        {**payload, "status": "dismissed" if body.dismiss else "approved", "action_id": body.action_id},
+    )
+    await repo.session.commit()
+    return Response(status_code=204)
+
+
+@admin.post("/models", response_model=AssistantModelResponse, status_code=201)
+async def train(repo: Repository) -> dict:
+    await _ensure_storage(repo)
+    result = await AssistantService(repo, repo.user_id, REGISTRY.actions).train()
+    await repo.session.commit()
+    return result
+
+
+router.include_router(admin)

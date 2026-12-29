@@ -1,7 +1,7 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { financeService, type Invoice, type SupplierInvoice } from "@/services/finance.service"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import {
   IndianRupee, TrendingUp, TrendingDown, AlertCircle, CheckCircle2,
   Clock, FileText, Plus, Search, RefreshCw, Eye,
@@ -189,13 +189,24 @@ function PaymentModal({
 // ── Main Finance Dashboard ────────────────────────────────────────────────
 export default function FinanceDashboardPage() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [params] = useSearchParams()
+  const supplierRoute = pathname === "/finance/supplier-invoices"
+  const supplierSearch = supplierRoute ? params.get("search") || undefined : undefined
   const qc = useQueryClient()
-  const [activeTab, setActiveTab] = useState<"overview" | "invoices" | "supplier" | "ledger">("overview")
+  const [activeTab, setActiveTab] = useState<"overview" | "invoices" | "supplier" | "ledger">(
+    supplierRoute ? "supplier" : "overview",
+  )
   const [statusFilter, setStatusFilter] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [paymentModalInvoice, setPaymentModalInvoice] = useState<Invoice | null>(null)
   const [siPage, setSiPage] = useState(1)
   const [invPage, setInvPage] = useState(1)
+
+  useEffect(() => {
+    if (supplierRoute) setActiveTab("supplier")
+    setSiPage(1)
+  }, [supplierRoute, supplierSearch])
 
   const { data: dashboard, isLoading: dashLoading } = useQuery({
     queryKey: ["finance-dashboard"],
@@ -219,9 +230,9 @@ export default function FinanceDashboardPage() {
     enabled: activeTab === "overview",
   })
 
-  const { data: siData } = useQuery({
-    queryKey: ["supplier-invoices", siPage],
-    queryFn: () => financeService.listSupplierInvoices({ page: siPage, page_size: 15 }),
+  const { data: siData, isLoading: siLoading, isError: siError } = useQuery({
+    queryKey: ["supplier-invoices", siPage, supplierSearch],
+    queryFn: () => financeService.listSupplierInvoices({ page: siPage, page_size: 15, search: supplierSearch }),
     enabled: activeTab === "supplier",
   })
 
@@ -529,10 +540,13 @@ export default function FinanceDashboardPage() {
                 New Supplier Invoice
               </button>
             </div>
-            <SupplierInvoiceTable
-              invoices={siData?.items || []}
-              loading={!siData}
-            />
+            {supplierSearch && (
+              <Link className="mx-6 my-3 inline-block text-sm underline" to="/finance/supplier-invoices">
+                Show all supplier invoices
+              </Link>
+            )}
+            {siError ? <p role="alert" className="px-6 py-4 text-sm text-destructive">Unable to load supplier invoices.</p>
+              : <SupplierInvoiceTable invoices={siData?.items || []} loading={siLoading} />}
             {siData && siData.pages > 1 && (
               <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-700 flex justify-between items-center">
                 <p className="text-sm text-slate-500">

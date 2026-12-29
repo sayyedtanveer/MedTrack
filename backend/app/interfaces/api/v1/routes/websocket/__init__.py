@@ -28,20 +28,17 @@ async def verify_ws_token(token: str, jwt_handler: JWTHandler) -> dict:
         payload = jwt_handler.verify_token(token)
         return payload
     except Exception as e:
-        logger.warning(f"WebSocket token verification failed: {str(e)}")
+        logger.warning("WebSocket token verification failed", extra={"error_type": type(e).__name__})
         raise WebSocketException(code=1008, reason="Unauthorized")
 
 
 @router.websocket("/notifications")
-async def websocket_notifications(
-    websocket: WebSocket,
-    token: str,
-):
+async def websocket_notifications(websocket: WebSocket) -> None:
     """
     WebSocket endpoint for real-time notifications.
 
     Connection flow:
-    1. Client connects: ws://...api/v1/ws/notifications?token={jwt}
+    1. Client connects with the medtrack.notifications and JWT subprotocols
     2. Server verifies JWT token
     3. On success: connection accepted, ready to receive broadcasts
     4. On failure: connection rejected with code 1008
@@ -63,8 +60,13 @@ async def websocket_notifications(
     connection_manager: ConnectionManager | None = None
 
     try:
-        # Verify JWT token from query parameter
-        token = websocket.query_params.get("token")
+        # JWT is offered as a subprotocol, never reflected back by the server.
+        # Keep the old query parameter temporarily for older deployed clients;
+        # application access logs redact it.
+        protocols = websocket.scope.get("subprotocols", [])
+        protocol = "medtrack.notifications"
+        modern = len(protocols) == 2 and protocols[0] == protocol
+        token = protocols[1] if modern else websocket.query_params.get("token")
         if not token:
             await websocket.close(code=1008, reason="Missing token")
             return
@@ -79,7 +81,7 @@ async def websocket_notifications(
         tenant_id = parse_tenant_claim(payload)
 
         # Accept connection
-        await websocket.accept()
+        await websocket.accept(subprotocol=protocol if modern else None)
 
         # Create connection context
         connection = ConnectionContext(
@@ -117,7 +119,7 @@ async def websocket_notifications(
         except Exception as e:
             logger.debug(
                 "WebSocket connection error",
-                extra={"connection_id": connection_id, "error": str(e)},
+                extra={"connection_id": connection_id, "error_type": type(e).__name__},
             )
 
     except FastAPIWebSocketException:
@@ -125,7 +127,7 @@ async def websocket_notifications(
     except Exception as e:
         logger.error(
             "WebSocket connection failed",
-            extra={"connection_id": connection_id, "error": str(e)},
+            extra={"connection_id": connection_id, "error_type": type(e).__name__},
         )
         try:
             await websocket.close(code=1011, reason="Internal server error")
@@ -147,5 +149,5 @@ async def websocket_notifications(
             except Exception as e:
                 logger.error(
                     "Error disconnecting WebSocket",
-                    extra={"connection_id": connection_id, "error": str(e)},
+                    extra={"connection_id": connection_id, "error_type": type(e).__name__},
                 )

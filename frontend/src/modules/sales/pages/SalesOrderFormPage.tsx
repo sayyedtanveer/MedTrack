@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -32,7 +32,11 @@ const PRIORITY_COLORS: Record<OrderPriority, string> = {
 export default function SalesOrderFormPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [showAssistantPreview, setShowAssistantPreview] = useState(false);
   const isEditing = !!id;
+  const assistantClientId = searchParams.get('assistant') === '1' ? searchParams.get('clientId') : null;
+  const assistantClientCode = searchParams.get('clientCode');
 
   const [order, setOrder] = useState<Partial<SalesOrder>>({
     client_id: '',
@@ -53,14 +57,29 @@ export default function SalesOrderFormPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const load = async () => {
       try {
         setError(null);
         const clientsResponse = await clientsApi.list(100);
-        setClients(clientsResponse.items);
+        if (!active) return;
+        let options = clientsResponse.items;
+        if (!isEditing && assistantClientId && assistantClientCode) {
+          let selected = options.find(client => client.id === assistantClientId && client.is_active);
+          if (!selected) {
+            const matches = await clientsApi.list(10, undefined, assistantClientCode, true);
+            if (!active) return;
+            selected = matches.items.find(client => client.id === assistantClientId);
+            if (selected) options = [selected, ...options.filter(client => client.id !== assistantClientId)];
+          }
+          setOrder(current => ({ ...current, client_id: selected?.id ?? '' }));
+          if (!selected) setError('The selected customer is unavailable. Choose a customer from the list.');
+        }
+        setClients(options);
 
         if (isEditing && id) {
           const orderData = await ordersApi.get(id);
+          if (!active) return;
           setOrder(orderData);
           const docs = (orderData.documents ?? []).map((doc) => ({
             id: doc.revision_id,
@@ -98,14 +117,15 @@ export default function SalesOrderFormPage() {
           });
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load data');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load data');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
-    load();
-  }, [isEditing, id]);
+    void load();
+    return () => { active = false; };
+  }, [assistantClientCode, assistantClientId, isEditing, id]);
 
   const handleSave = async () => {
     if (!order.client_id) {
@@ -295,16 +315,29 @@ export default function SalesOrderFormPage() {
         disabled={saving || (isEditing && order.status !== 'DRAFT')}
       />
 
+      {searchParams.get('assistant') === '1' && !isEditing && showAssistantPreview && (
+        <section className="space-y-2 rounded-lg border bg-card p-4 text-sm" aria-label="Sales order preview">
+          <h2 className="font-semibold">Sales order preview</h2>
+          <p>Customer {clients.find(client => client.id === order.client_id)?.name}</p>
+          <p>Order date {order.order_date}</p>
+          <p>Delivery date {order.delivery_date}</p>
+          <p>Priority {order.priority}</p>
+          <p>Documents {resources.documents.length} · Dies {resources.dies.length}</p>
+        </section>
+      )}
+
       {/* Action Buttons */}
       <div className="flex gap-3 justify-end">
         <Button variant="outline" onClick={() => navigate('/sales/orders')}>
           Cancel
         </Button>
-        <Button onClick={handleSave} disabled={saving || !order.client_id || !order.delivery_date ||
+        <Button onClick={searchParams.get('assistant') === '1' && !isEditing && !showAssistantPreview
+          ? () => setShowAssistantPreview(true) : handleSave} disabled={saving || !order.client_id || !order.delivery_date ||
           (!isEditing && order.delivery_date < (order.order_date ?? '')) ||
           (resources.documents.length > 0 && !resources.confirmed)} className="bg-blue-600 hover:bg-blue-700">
           <Save className="mr-2 h-4 w-4" />
-          {saving ? 'Saving...' : 'Save Order'}
+          {saving ? 'Saving...' : searchParams.get('assistant') === '1' && !isEditing
+            ? showAssistantPreview ? 'Confirm and create draft' : 'Review order' : 'Save Order'}
         </Button>
       </div>
     </div>

@@ -133,3 +133,47 @@ def test_explicit_variant_cost_and_job_card_completion():
         with pytest.raises(ValidationError):
             CompleteJobCardRequest(**data)
     CompleteJobCardRequest(remarks="Finished assembly")
+
+
+@pytest.mark.asyncio
+async def test_fastapi_field_without_legacy_type_attribute():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    request = SimpleNamespace(
+        method="PATCH",
+        scope={"route": SimpleNamespace(
+            body_field=SimpleNamespace(field_info=SimpleNamespace(annotation=ClientCreateRequest))
+        )},
+        headers={"content-type": "application/json"},
+        body=AsyncMock(return_value=b"{}"),
+        json=AsyncMock(return_value={"name": "   "}),
+    )
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as exc:
+        await validate_form(request)
+    assert exc.value.status_code == 422
+    request.json.return_value = {"name": "Acme"}
+    await validate_form(request)
+
+
+def test_nested_required_fields_on_put_and_patch():
+    from pydantic import BaseModel
+
+    class Line(BaseModel):
+        name: str
+
+    class Payload(BaseModel):
+        lines: list[Line] | None = None
+
+    app = FastAPI(dependencies=[Depends(validate_form)])
+
+    @app.put("/form")
+    @app.patch("/form")
+    def update(body: Payload):
+        return body
+
+    with TestClient(app) as client:
+        for method in (client.put, client.patch):
+            assert method("/form", json={"lines": [{"name": "  "}]}).status_code == 422
+            assert method("/form", json={"lines": [{"name": "valid"}]}).status_code == 200

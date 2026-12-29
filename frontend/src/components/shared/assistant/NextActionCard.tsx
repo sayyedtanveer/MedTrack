@@ -26,6 +26,7 @@ const ACTION_LABELS: Record<AssistantAction, string> = {
   // Manufacturing Phase 3
   [AssistantAction.RELEASE_WO]: 'Release Work Order',
   [AssistantAction.ALLOCATE_MATERIALS]: 'Allocate Materials',
+  [AssistantAction.ISSUE_MATERIALS]: 'Issue Materials',
   [AssistantAction.REVIEW_MATERIAL_SHORTAGE]: 'Review Material Shortage',
   [AssistantAction.START_PRODUCTION]: 'Start Production',
   [AssistantAction.COMPLETE_PRODUCTION]: 'Complete Production',

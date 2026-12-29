@@ -235,7 +235,8 @@ export const ordersApi = {
     clientId?: string,
     status?: OrderStatus,
     startDate?: string,
-    endDate?: string
+    endDate?: string,
+    search?: string
   ): Promise<SalesListResponse<SalesOrder>> => {
     const params = new URLSearchParams();
     if (limit) params.append('limit', limit.toString());
@@ -244,6 +245,7 @@ export const ordersApi = {
     if (status) params.append('status', status);
     if (startDate) params.append('start_date', startDate);
     if (endDate) params.append('end_date', endDate);
+    if (search) params.append('search', search);
 
     const query = params.toString();
     const response = await unwrap<SalesListResponse<SalesOrder>>(

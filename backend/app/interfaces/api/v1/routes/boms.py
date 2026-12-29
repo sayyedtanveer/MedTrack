@@ -102,6 +102,7 @@ def _bom_to_response(bom: BillOfMaterial) -> BOMResponse:
     "/products/{product_id}/boms",
     response_model=BOMListResponse,
     summary="List BOMs for a product (template or variant)",
+    dependencies=[Depends(require_permission("manufacturing:read"))],
 )
 async def list_product_boms(
     product_id: uuid.UUID,
@@ -231,7 +232,10 @@ async def create_bom(
 # BOM by ID
 # ─────────────────────────────────────────────────────────────────────────────
 
-@router.get("/boms/{bom_id}", response_model=BOMResponse, summary="Get BOM by ID")
+@router.get(
+    "/boms/{bom_id}", response_model=BOMResponse, summary="Get BOM by ID",
+    dependencies=[Depends(require_permission("manufacturing:read"))],
+)
 async def get_bom(
     bom_id: uuid.UUID,
     request: Request,
@@ -444,7 +448,10 @@ async def validate_bom(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     return result
 
-@router.get("/boms/{bom_id}/tree", summary="Get multi-level BOM Tree")
+@router.get(
+    "/boms/{bom_id}/tree", summary="Get multi-level BOM Tree",
+    dependencies=[Depends(require_permission("manufacturing:read"))],
+)
 async def get_bom_tree(
     bom_id: uuid.UUID,
     request: Request,
@@ -466,7 +473,10 @@ async def get_bom_tree(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     return tree
 
-@router.get("/boms/{bom_id}/cost", response_model=BOMCostResponse, summary="Get Rolled-up Standard Cost")
+@router.get(
+    "/boms/{bom_id}/cost", response_model=BOMCostResponse, summary="Get Rolled-up Standard Cost",
+    dependencies=[Depends(require_permission("manufacturing:read"))],
+)
 async def get_bom_cost(
     bom_id: uuid.UUID,
     request: Request,

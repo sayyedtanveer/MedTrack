@@ -56,6 +56,18 @@ export interface WorkOrderDetail extends WorkOrderSummary {
   hold_started_at?: string | null;
 }
 
+export interface WorkOrderProgress {
+  work_order_id: string;
+  wo_number: string;
+  status: WorkOrderStatus;
+  percent_complete: number;
+  planned_quantity: number;
+  produced_quantity: number;
+  remaining_quantity: number;
+  scrap_quantity: number;
+  operations: { operation_name: string | null; status: string }[];
+}
+
 export interface MaterialAvailabilityLine {
   material_id: string;
   material_code: string;
@@ -130,7 +142,7 @@ const normalizeAvailabilityPreview = (
 const BASE = '/work-orders';
 
 const workOrderService = {
-  list: (params?: { status?: string; active?: boolean; product_id?: string }) =>
+  list: (params?: { status?: string; active?: boolean; product_id?: string; search?: string; limit?: number }) =>
     apiClient.get<WorkOrderSummary[]>(BASE, { params }),
 
   /** Shop-floor active work orders (material reserved through production/rework). */
@@ -139,6 +151,9 @@ const workOrderService = {
 
   get: (id: string) =>
     apiClient.get<WorkOrderDetail>(`${BASE}/${id}`),
+
+  getProgress: (id: string) =>
+    apiClient.get<WorkOrderProgress>(`${BASE}/${id}/progress`),
 
   create: (data: CreateWorkOrderPayload) =>
     apiClient.post<{ id: string }>(BASE, data),

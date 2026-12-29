@@ -1,6 +1,6 @@
 import { WorkOrderResourceSelector, type ResourceSelection } from '../components/WorkOrderResourceSelector';
-import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Loader2, PackageSearch, ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { bomService } from '@/services/bom.service';
+import { extractErrorMessage } from '@/services/api-client';
 import { productService } from '@/services/product.service';
 import workOrderService, {
   type CreateWorkOrderPayload,
@@ -43,6 +44,12 @@ const STATUS_STYLES: Record<'ok' | 'low' | 'shortage', string> = {
 
 export default function WorkOrderCreatePage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const assistantMode = searchParams.get('assistant') === '1';
+  const assistantProductId = assistantMode ? searchParams.get('productId') : null;
+  const assistantProductCode = assistantMode ? searchParams.get('productCode') : null;
+  const pendingProduct = useRef<string | null>(null);
+  const [showAssistantReview, setShowAssistantReview] = useState(false);
   const [resources, setResources] = useState<ResourceSelection>({ documents: [], dies: [], confirmed: false });
   const [form, setForm] = useState<CreateWorkOrderPayload>({
     product_id: '',
@@ -73,6 +80,15 @@ export default function WorkOrderCreatePage() {
   ) => setForm((current) => ({ ...current, [key]: value }));
 
   useEffect(() => {
+    if (!assistantProductId || !assistantProductCode) return;
+    pendingProduct.current = assistantProductId;
+    setVariantSearch(assistantProductCode);
+    setSelectedVariant(null);
+    setShowAssistantReview(false);
+    setForm(current => ({ ...current, product_id: '', bom_id: '' }));
+  }, [assistantProductId, assistantProductCode]);
+
+  useEffect(() => {
     let cancelled = false;
     const timeoutId = window.setTimeout(async () => {
       setVariantsLoading(true);
@@ -87,6 +103,17 @@ export default function WorkOrderCreatePage() {
           return;
         }
         setVariants(response.items);
+        if (pendingProduct.current && variantSearch === assistantProductCode) {
+          const match = response.items.find(item => item.id === pendingProduct.current);
+          pendingProduct.current = null;
+          if (match) {
+            setSelectedVariant(match);
+            setForm(current => ({ ...current, product_id: match.id, bom_id: '' }));
+          } else {
+            setVariantError('The selected finished good is unavailable. Choose one from the list.');
+          }
+          return;
+        }
         if (form.product_id) {
           const match = response.items.find((item) => item.id === form.product_id);
           if (match) {
@@ -108,7 +135,7 @@ export default function WorkOrderCreatePage() {
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [form.product_id, variantSearch]);
+  }, [assistantProductCode, form.product_id, variantSearch]);
 
   useEffect(() => {
     if (!form.product_id) {
@@ -130,13 +157,10 @@ export default function WorkOrderCreatePage() {
           return;
         }
         setBoms(response.items);
-        const preferredBom =
-          response.items.find((item) => item.id === form.bom_id) ??
-          response.items.find((item) => item.is_active) ??
-          response.items[0];
         setForm((current) => ({
           ...current,
-          bom_id: preferredBom?.id ?? '',
+          bom_id: (response.items.find(item => item.id === current.bom_id) ??
+            response.items.find(item => item.is_active) ?? response.items[0])?.id ?? '',
         }));
       })
       .catch((requestError: any) => {
@@ -155,7 +179,7 @@ export default function WorkOrderCreatePage() {
     return () => {
       cancelled = true;
     };
-  }, [form.bom_id, form.product_id]);
+  }, [form.product_id]);
 
   useEffect(() => {
     if (!form.product_id || !form.bom_id || Number(form.planned_quantity) <= 0) {
@@ -217,14 +241,15 @@ export default function WorkOrderCreatePage() {
       }
       const response = await workOrderService.create(payload);
       navigate(`/work-orders/${response.data.id}`);
-    } catch (requestError: any) {
-      setError(requestError?.message || 'Failed to create work order.');
+    } catch (requestError) {
+      setError(extractErrorMessage(requestError, 'Failed to create work order.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleProductChange = (productId: string) => {
+    pendingProduct.current = null;
     const match = variants.find((item) => item.id === productId) ?? selectedVariant;
     setSelectedVariant(match?.id === productId ? match : null);
     setForm((current) => ({
@@ -254,6 +279,17 @@ export default function WorkOrderCreatePage() {
     if (availabilityLoading) {
       setError('Material availability is still loading. Please wait a moment and try again.');
       return;
+    }
+
+    if (assistantMode) {
+      if (!availability) {
+        setError('Material availability must load before reviewing the work order.');
+        return;
+      }
+      if (!showAssistantReview) {
+        setShowAssistantReview(true);
+        return;
+      }
     }
 
     if (availability?.has_shortage) {
@@ -634,12 +670,22 @@ export default function WorkOrderCreatePage() {
               Create the work order now, or move to procurement if the shortage preview shows gaps.
             </p>
 
+            {assistantMode && showAssistantReview && (
+              <div className="mt-4 space-y-1 rounded-lg border bg-muted/30 p-3 text-sm" aria-label="Work order preview">
+                <h3 className="font-semibold">Work order preview</h3>
+                <p>{selectedVariant?.name} · {formatQuantity(form.planned_quantity)} units</p>
+                <p>BOM {boms.find(bom => bom.id === form.bom_id)?.version}</p>
+                <p>{form.start_date} to {form.due_date} · {form.priority} priority</p>
+              </div>
+            )}
             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
               <Button type="button" variant="outline" className="flex-1" onClick={() => navigate('/work-orders')}>
                 Cancel
               </Button>
               <Button id="btn-submit-work-order" type="submit" className="flex-1" disabled={submitting || !form.product_id || !form.bom_id || !(Number(form.planned_quantity) > 0)}>
-                {submitting ? 'Creating...' : 'Create Work Order'}
+                {submitting ? 'Creating...' : assistantMode
+                  ? showAssistantReview ? 'Confirm and create work order' : 'Review work order'
+                  : 'Create Work Order'}
               </Button>
             </div>
           </section>

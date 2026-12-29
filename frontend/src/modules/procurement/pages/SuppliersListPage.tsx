@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
 import { supplyChainApi, type Supplier } from "@/services/supply-chain.service"
 import { usersService } from "@/services/users.service"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -74,6 +75,8 @@ const portalUserName = (form: SupplierFormState) => {
 
 export default function SuppliersListPage() {
   const { toast } = useToast()
+  const [params] = useSearchParams()
+  const supplierSearch = params.get("search") || undefined
   const supplierLoginUrl = `${window.location.origin}/login`
   const [items, setItems] = useState<Supplier[]>([])
   const [form, setForm] = useState<SupplierFormState>(emptySupplierForm)
@@ -106,7 +109,7 @@ export default function SuppliersListPage() {
   const [editForm, setEditForm] = useState<SupplierFormState>(emptySupplierForm)
   const [editActive, setEditActive] = useState(true)
 
-  const loadSuppliers = () => supplyChainApi.listSuppliers().then((r) => setItems(r.data))
+  const loadSuppliers = () => supplyChainApi.listSuppliers({ search: supplierSearch }).then((r) => setItems(r.data))
   const loadSupplierUsers = () => usersService.getUsers({ role: "supplier" }).then(setSupplierUsers)
   const refresh = async () => {
     await Promise.all([loadSuppliers(), loadSupplierUsers()])
@@ -114,7 +117,7 @@ export default function SuppliersListPage() {
 
   useEffect(() => {
     refresh().catch(() => toast({ title: "Failed to load suppliers", variant: "destructive" }))
-  }, [toast])
+  }, [supplierSearch, toast])
 
   const updateCreateField = (field: keyof SupplierFormState, value: string) => {
     setForm((current) => ({ ...current, [field]: value }))
@@ -551,6 +554,7 @@ export default function SuppliersListPage() {
         </Alert>
       )}
 
+      {supplierSearch && <Link className="text-sm underline" to="/procurement/suppliers">Show all suppliers</Link>}
       <ResponsiveDataList
         data={items}
         getRowKey={(supplier) => supplier.id}

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import time
+from collections import Counter
+from dataclasses import dataclass, field
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncEngine, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
@@ -18,67 +21,81 @@ import re
 
 SLOW_QUERY_THRESHOLD_MS = 100
 
-query_count_ctx = contextvars.ContextVar("query_count_ctx", default=0)
-sql_time_ctx = contextvars.ContextVar("sql_time_ctx", default=0.0)
-conn_checkout_time_ctx = contextvars.ContextVar("conn_checkout_time_ctx", default=0.0)
-query_tables_ctx = contextvars.ContextVar("query_tables_ctx", default=[])
+@dataclass
+class RequestDatabaseMetrics:
+    query_count: int = 0
+    sql_time_ms: float = 0.0
+    checkout_time_ms: float = 0.0
+    table_counts: Counter[str] = field(default_factory=Counter)
 
 
-def instrument_database(engine: AsyncEngine):
-    """Instrument the database engine for performance auditing."""
-    
-    # 1. Connection Checkout Timing
-    @event.listens_for(engine.sync_engine.pool, "checkout")
-    def on_checkout(dbapi_connection, connection_record, connection_proxy):
-        connection_record.info["checkout_start"] = time.monotonic()
+# Child ASGI tasks inherit the same request-local object. Rebinding integer
+# ContextVars in a child task would not propagate back to middleware.
+database_metrics_ctx: contextvars.ContextVar[RequestDatabaseMetrics | None] = (
+    contextvars.ContextVar("database_metrics_ctx", default=None)
+)
 
-    @event.listens_for(engine.sync_engine, "engine_connect")
-    def on_engine_connect(connection, branch):
-        if not branch:
-            start_time = connection.info.get("checkout_start")
-            if start_time:
-                elapsed = (time.monotonic() - start_time) * 1000
-                conn_checkout_time_ctx.set(conn_checkout_time_ctx.get() + elapsed)
 
-    # 2. Query Timing, Counting, and N+1 Detection
+class TimedAsyncPool(AsyncAdaptedQueuePool):
+    def connect(self):
+        start = time.monotonic()
+        try:
+            return super().connect()
+        finally:
+            metrics = database_metrics_ctx.get()
+            if metrics is not None:
+                metrics.checkout_time_ms += (time.monotonic() - start) * 1000
+
+
+def instrument_database(engine: AsyncEngine) -> None:
+    """Count actual SQL executions without logging SQL or bind values."""
     @event.listens_for(engine.sync_engine, "before_cursor_execute")
     def before_execute(conn, cursor, statement, parameters, context, executemany):
         context._query_start_time = time.monotonic()
-        query_count_ctx.set(query_count_ctx.get() + 1)
-        
-        # Extremely basic table extraction (looks for FROM table_name)
-        match = re.search(r'FROM\s+([a-zA-Z0-9_]+)', statement, re.IGNORECASE)
-        if match:
-            table = match.group(1)
-            tables = query_tables_ctx.get().copy()
-            tables.append(table)
-            query_tables_ctx.set(tables)
+        metrics = database_metrics_ctx.get()
+        if metrics is not None:
+            metrics.query_count += 1
+            match = re.search(r'FROM\s+([a-zA-Z0-9_]+)', statement, re.IGNORECASE)
+            if match:
+                metrics.table_counts[match.group(1).lower()] += 1
 
-    @event.listens_for(engine.sync_engine, "after_cursor_execute")
-    def after_execute(conn, cursor, statement, parameters, context, executemany):
-        elapsed_ms = (time.monotonic() - context._query_start_time) * 1000
-        sql_time_ctx.set(sql_time_ctx.get() + elapsed_ms)
-        
+    def finish_query(context):
+        started = getattr(context, "_query_start_time", None)
+        if started is None:
+            return
+        elapsed_ms = (time.monotonic() - started) * 1000
+        metrics = database_metrics_ctx.get()
+        if metrics is not None:
+            metrics.sql_time_ms += elapsed_ms
         if elapsed_ms > SLOW_QUERY_THRESHOLD_MS:
             import logging
             logging.getLogger("slow_queries").warning(
-                f"Slow query ({elapsed_ms:.1f}ms): {statement[:200]}..."
-            )
-            # Phase 1.5: Query Plan Analysis
-            # In production/staging, you would log EXPLAIN ANALYZE here or run it manually.
-            # We log a special prefix so the user can easily find it.
-            logging.getLogger("slow_queries").warning(
-                f"[PHASE 1.5] Action Required: Run EXPLAIN ANALYZE on the above query!"
+                "Slow SQL execution: %.1f ms", elapsed_ms
             )
 
+    @event.listens_for(engine.sync_engine, "after_cursor_execute")
+    def after_execute(conn, cursor, statement, parameters, context, executemany):
+        finish_query(context)
 
-def create_engine(database_url: str) -> AsyncEngine:
+    @event.listens_for(engine.sync_engine, "handle_error")
+    def on_error(exception_context):
+        if exception_context.execution_context is not None:
+            finish_query(exception_context.execution_context)
+
+
+def create_engine(
+    database_url: str, *, pool_size: int = 10, max_overflow: int = 20,
+    pool_timeout: float = 30, pool_recycle: int = 1800,
+) -> AsyncEngine:
     engine = create_async_engine(
         database_url,
         echo=False,
         pool_pre_ping=True,
-        pool_size=10,
-        max_overflow=20,
+        poolclass=TimedAsyncPool,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        pool_timeout=pool_timeout,
+        pool_recycle=pool_recycle,
     )
     instrument_database(engine)
     return engine

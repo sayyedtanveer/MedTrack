@@ -1,12 +1,21 @@
 """Reject blank required fields before processing JSON form submissions."""
 
-from typing import get_args, get_origin
+from types import UnionType
+from typing import Annotated, Any, Union, get_args, get_origin
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel
 
 
-def check_fields(model, data, path=""):
+def check_fields(model: Any, data: Any, path: str = "") -> None:
+    if get_origin(model) is Annotated:
+        check_fields(get_args(model)[0], data, path)
+        return
+    if get_origin(model) in (Union, UnionType):
+        alternatives = [item for item in get_args(model) if item is not type(None)]
+        if len(alternatives) == 1:
+            check_fields(alternatives[0], data, path)
+        return  # Pydantic resolves ambiguous unions.
     if isinstance(data, list) and get_origin(model) is list:
         for index, item in enumerate(data):
             check_fields(get_args(model)[0], item, f"{path}[{index + 1}].")
@@ -28,11 +37,17 @@ def check_fields(model, data, path=""):
             check_fields(field.annotation, value, f"{path}{key}.")
 
 
-async def validate_form(request: Request):
+async def validate_form(request: Request) -> None:
     if request.method not in {"POST", "PUT", "PATCH"}:
         return
     body = getattr(request.scope.get("route"), "body_field", None)
     if body is None or "application/json" not in request.headers.get("content-type", "").lower():
         return
     if await request.body():
-        check_fields(body.type_, await request.json())
+        # FastAPI's Pydantic v2 ModelField wrapper differs across releases.
+        # FieldInfo.annotation is the public Pydantic v2 schema metadata.
+        annotation = getattr(getattr(body, "field_info", None), "annotation", None)
+        if annotation is None:
+            annotation = getattr(body, "type_", None)
+        if annotation is not None:
+            check_fields(annotation, await request.json())
