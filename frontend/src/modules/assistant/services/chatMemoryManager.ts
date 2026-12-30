@@ -75,11 +75,18 @@ export class ChatMemoryManager {
     const oldestMessage = this.messages[0]
     const oldestAge = oldestMessage ? Date.now() - oldestMessage.timestamp : 0
 
+    // Calculate shouldCleanup directly to avoid infinite recursion
+    const shouldCleanup = (
+      this.messages.length >= MEMORY_LIMITS.CLEANUP_THRESHOLD ||
+      totalSize >= MEMORY_LIMITS.MAX_SIZE_BYTES ||
+      oldestAge >= MEMORY_LIMITS.MAX_AGE_MS
+    )
+
     return {
       totalMessages: this.messages.length,
       totalSizeBytes: totalSize,
       oldestMessageAge: oldestAge,
-      shouldCleanup: this.shouldCleanup(),
+      shouldCleanup,
       lastCleanupTime: this.lastCleanup,
     }
   }
@@ -88,12 +95,15 @@ export class ChatMemoryManager {
    * Check if cleanup is needed
    */
   private shouldCleanup(): boolean {
-    const stats = this.getStats()
+    // Calculate directly without calling getStats() to avoid infinite recursion
+    const totalSize = this.messages.reduce((sum, m) => sum + m.size, 0)
+    const oldestMessage = this.messages[0]
+    const oldestAge = oldestMessage ? Date.now() - oldestMessage.timestamp : 0
 
     return (
-      stats.totalMessages >= MEMORY_LIMITS.CLEANUP_THRESHOLD ||
-      stats.totalSizeBytes >= MEMORY_LIMITS.MAX_SIZE_BYTES ||
-      stats.oldestMessageAge >= MEMORY_LIMITS.MAX_AGE_MS
+      this.messages.length >= MEMORY_LIMITS.CLEANUP_THRESHOLD ||
+      totalSize >= MEMORY_LIMITS.MAX_SIZE_BYTES ||
+      oldestAge >= MEMORY_LIMITS.MAX_AGE_MS
     )
   }
 

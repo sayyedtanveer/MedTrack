@@ -60,16 +60,25 @@ export function SmartAssistant(): ReactNode {
     if (open && thread.current) thread.current.scrollTop = thread.current.scrollHeight
   }, [busy, messages, open])
 
-  // Auto-greet when dialog opens
+  // Auto-greet and auto-start listening when dialog opens
   useEffect(() => {
-    if (open && voice.canSpeak && messages.length === 0) {
-      // Speak greeting when dialog opens (always, not just when readReplies is on)
-      setTimeout(() => {
-        const greeting = "नमस्ते! Ask your query. You can speak or type."
-        voice.speak(greeting)
-      }, 800)
+    if (open && messages.length === 0) {
+      // Speak greeting when dialog opens
+      if (voice.canSpeak) {
+        setTimeout(() => {
+          const greeting = "नमस्ते! You can ask me anything about work orders, materials, or BOMs."
+          voice.speak(greeting)
+        }, 500)
+      }
+      
+      // Auto-start listening after greeting (after 2 seconds)
+      if (voice.canRecognize) {
+        setTimeout(() => {
+          voice.toggleListening()
+        }, 2500)
+      }
     }
-  }, [open, voice.canSpeak])
+  }, [open])
 
   function append(message: Omit<Message, "id">): void {
     const id = ++nextId.current

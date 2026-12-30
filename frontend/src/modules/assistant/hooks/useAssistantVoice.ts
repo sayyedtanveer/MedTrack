@@ -173,7 +173,8 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
     }
     if (!Recognition) return
     const recognition = new Recognition()
-    recognition.lang = language
+    // Use hi-IN for better Hindi/Hinglish recognition
+    recognition.lang = "hi-IN"
     recognition.continuous = false
     recognition.interimResults = false
     recognition.onresult = ({ results }) => {
@@ -200,7 +201,8 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
   }
 
   function speak(text: string): void {
-    if (!readReplies || !canSpeak) return
+    // Always speak (not dependent on readReplies for greeting)
+    if (!canSpeak) return
     stopPlayback()
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = /[\u0900-\u097f]/.test(text) ? "hi-IN" : "en-IN"
