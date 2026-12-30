@@ -166,7 +166,6 @@ const entityNormalization: Record<string, string> = {
   materials: "material",
   item: "material",
   items: "material",
-  stock: "material",
 
   // Inventory
   inventory: "inventory",
@@ -181,8 +180,6 @@ const entityNormalization: Record<string, string> = {
  * Parse user query intelligently
  */
 export function parseQuery(query: string): ParsedQuery {
-  const lowerQuery = query.toLowerCase()
-
   // Try each pattern
   for (const { patterns, intent, extract } of intentPatterns) {
     for (const pattern of patterns) {
@@ -211,7 +208,7 @@ export function parseQuery(query: string): ParsedQuery {
  */
 function calculateConfidence(
   query: string,
-  intent: string,
+  _intent: string,
   entities: Record<string, string>
 ): number {
   let confidence = 0.5

@@ -33,7 +33,6 @@ export const MEMORY_LIMITS = {
 export class ChatMemoryManager {
   private messages: ChatMessage[] = []
   private cleanupTimer: number | null = null
-  private lastCleanup: number = Date.now()
 
   constructor() {
     this.startAutoCleanup()
