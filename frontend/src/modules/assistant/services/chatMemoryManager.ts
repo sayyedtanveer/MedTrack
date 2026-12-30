@@ -16,6 +16,7 @@ export interface MemoryStats {
   totalSizeBytes: number
   oldestMessageAge: number  // milliseconds
   shouldCleanup: boolean
+  lastCleanupTime: number   // timestamp of last cleanup
 }
 
 /**
@@ -33,6 +34,7 @@ export const MEMORY_LIMITS = {
 export class ChatMemoryManager {
   private messages: ChatMessage[] = []
   private cleanupTimer: number | null = null
+  private lastCleanup: number = Date.now()
 
   constructor() {
     this.startAutoCleanup()
@@ -78,6 +80,7 @@ export class ChatMemoryManager {
       totalSizeBytes: totalSize,
       oldestMessageAge: oldestAge,
       shouldCleanup: this.shouldCleanup(),
+      lastCleanupTime: this.lastCleanup,
     }
   }
 

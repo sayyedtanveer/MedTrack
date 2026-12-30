@@ -268,7 +268,7 @@ function generateSuggestedQuery(
       return `Create new ${createEntity}`
 
     default:
-      return query
+      return "Please provide more details about what you're looking for"
   }
 }
 

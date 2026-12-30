@@ -21,7 +21,6 @@ import { SiriOrb } from "./SiriOrb"
 import type { AssistantAction, AssistantResponse, CommandContext, SearchResult } from "../types/assistantTypes"
 
 // Import super smart parser with proper typing
-import type { SuperParsedQuery } from "../services/superSmartParser"
 import { parseSuperSmart } from "../services/superSmartParser"
 
 interface Message {
