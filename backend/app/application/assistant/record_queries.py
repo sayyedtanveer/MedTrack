@@ -1,6 +1,7 @@
 """Read the supported ERP record types using a fixed projection."""
 
 from uuid import UUID
+from datetime import date
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +11,21 @@ from backend.app.infrastructure.persistence.models.material_model import Materia
 from backend.app.infrastructure.persistence.models.purchase_order_model import PurchaseOrderModel
 from backend.app.infrastructure.persistence.models.sales_models import SalesOrderModel
 from backend.app.infrastructure.persistence.models.work_order_model import WorkOrderModel
+from backend.app.domain.sales.value_objects.order_status import OrderStatus
+
+
+async def pending_sales_orders(
+    session: AsyncSession, tenant_id: UUID, start: date | None, end: date | None,
+) -> tuple[int, list[str]]:
+    order = SalesOrderModel
+    conditions = [order.tenant_id == tenant_id, order.is_deleted.is_(False),
+                  order.status == OrderStatus.PENDING_APPROVAL.value]
+    if start and end:
+        conditions.extend((order.order_date >= start.isoformat(), order.order_date <= end.isoformat()))
+    count = await session.scalar(select(func.count()).select_from(order).where(*conditions))
+    numbers = await session.scalars(select(order.order_number).where(*conditions)
+                                    .order_by(order.order_date.desc(), order.order_number).limit(10))
+    return count or 0, list(numbers)
 
 
 RECORDS = {

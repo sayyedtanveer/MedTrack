@@ -13,6 +13,34 @@ import { buildReportView, formatReportValue } from "@/modules/reports/utils/repo
 import { apiClient } from "@/services/api-client"
 import type { SearchResult } from "../types/assistantTypes"
 
+export async function readAssistantQueue(query: string) {
+  const [from, to] = query.split("/")
+  const validDate = (value: string) => {
+    const date = new Date(value)
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(date.valueOf())
+      && date.toISOString().slice(0, 10) === value
+  }
+  if (query && (!validDate(from) || !validDate(to ?? "") || from > to)) {
+    return { text: "Ask for overdue invoices with an optional due-date range like from 2026-01-01 to 2026-01-31." }
+  }
+  const {items, total} = await financeService.listInvoices({
+    overdue_only: true, page_size: 10, due_from: from || undefined, due_to: to,
+  })
+  return {
+    text: [
+      `Overdue customer invoices: ${total}`,
+      query ? `Due dates: ${from} to ${to}` : "",
+      total > items.length ? `Showing ${items.length} of ${total} records.` : "",
+    ].filter(Boolean).join("\n"),
+    results: items.map(invoice => ({
+      id: invoice.id, label: invoice.invoice_number,
+      detail: details(invoice.client_name, `Due ${invoice.due_date}`, `Balance ${formatReportValue(invoice.balance_due, "amount")}`),
+      href: `/finance/invoices/${invoice.id}`,
+    })),
+    destination: "/finance/invoices",
+  }
+}
+
 export async function readAssistantReport(actionId: string): Promise<{
   text: string
   destination?: string

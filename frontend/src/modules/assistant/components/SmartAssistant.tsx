@@ -10,7 +10,7 @@ import { extractErrorMessage } from "@/services/api-client"
 import { useAssistantVoice } from "../hooks/useAssistantVoice"
 import { assistantApi } from "../services/assistantApi"
 import { bomDetails, bomPageContext } from "../services/bomDetails"
-import { assistantDestinations, findGuideTargets, readAssistantReport, searchErp } from "../services/erpActions"
+import { assistantDestinations, findGuideTargets, readAssistantQueue, readAssistantReport, searchErp } from "../services/erpActions"
 import { workOrderGuidance, workOrderPageId } from "../services/workOrderGuidance"
 import { workflowHelp } from "../services/workflowHelp"
 import { SiriOrb } from "./SiriOrb"
@@ -97,7 +97,7 @@ export function SmartAssistant(): ReactNode {
     if (response.kind === "answer" && response.answer) {
       append({
         source: "assistant", text: response.answer,
-        hasMore: response.action?.id === "inventory_low_stock" && /^[0-9]+$/.test(response.query),
+        hasMore: response.action?.id === "inventory_low_stock" && /^[0-9]+(?:\||$)/.test(response.query),
       })
       if (response.action?.kind === "report") {
         setContext({ previous_action: response.action.id, previous_query: response.query })
@@ -127,6 +127,12 @@ export function SmartAssistant(): ReactNode {
     }
 
     const action = response.action
+    if (action.id === "overdue_invoices") {
+      const result = await readAssistantQueue(response.query)
+      setContext({})
+      append({ source: "assistant", ...result })
+      return
+    }
     const saved = response.learned
       ? confirmed ? "Saved to your command patterns. " : "Recognized a saved command. "
       : ""

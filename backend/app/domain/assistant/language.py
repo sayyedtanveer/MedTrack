@@ -1,5 +1,6 @@
 """Compose ERP commands from their operation, subject, and record name or code."""
 
+import json
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -80,6 +81,8 @@ _REPORT_ALIASES = {
     "finance_summary": ("finance", "financial", "वित्त"),
 }
 _REPORT_METRICS = {
+    "pending_sales_orders": re.compile(r"\b(?:pending (?:sales )?orders?|(?:sales )?orders? (?:awaiting|pending) approval|approval pending sales orders|sales orders? pending)\b"),
+    "overdue_invoices": re.compile(r"\b(?:(?:overdue|past due|late) (?:customer )?invoices?|invoices? (?:overdue|past due))\b"),
     "inventory_low_stock": re.compile(
         r"(?<!\S)(?:low\s+stocks?|(?:stock|inventory) (?:is |running )?low|"
         r"(?:at or )?below (?:the )?reorder (?:level|point)|reorder risks?|"
@@ -113,6 +116,22 @@ def parse_metric_request(raw: str) -> ParsedCommand | None:
     for action_id, metric in _REPORT_METRICS.items():
         if not metric.search(phrase):
             continue
+        if action_id != "inventory_low_stock":
+            dates = re.search(r"\bfrom (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})\b", raw, re.I)
+            remaining = metric.sub(" ", normalize(raw[:dates.start()] + raw[dates.end():]) if dates else phrase)
+            if set(remaining.split()) - (READ | FILLER | _METRIC_WORDS | {"which", "pending", "overdue", "due", "approval"}):
+                return ParsedCommand(action_id, "scope_needed")
+            return ParsedCommand(action_id, f"{dates[1]}/{dates[2]}" if dates else "")
+        filters = list(re.finditer(r'\b(?:in\s+)?(category|warehouse)\s+"([^"\r\n]{1,100})"', raw, re.I))
+        if filters:
+            remainder = raw
+            for span in reversed(filters):
+                remainder = remainder[:span.start()] + " " + remainder[span.end():]
+            tail = set(metric.sub(" ", normalize(remainder)).split())
+            options = {span[1].lower(): span[2].strip() for span in filters}
+            if len(options) == len(filters) and all(options.values()) and not tail - (READ | FILLER | _METRIC_WORDS | {"which"}):
+                encoded = "0|" + json.dumps(options, ensure_ascii=False, separators=(",", ":"))
+                return ParsedCommand(action_id, encoded if len(encoded) <= 300 else "scope_needed")
         remainder = set(metric.sub(" ", phrase).split())
         if remainder - (READ | FILLER | _METRIC_WORDS | {"which"}):
             return ParsedCommand(action_id, "scope_needed")

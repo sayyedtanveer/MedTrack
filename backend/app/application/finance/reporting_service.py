@@ -61,18 +61,26 @@ class ReportingService:
 
     async def inventory_reorder_page(
         self, tenant_id: uuid.UUID, *, limit: int, offset: int,
+        category: str = "", warehouse: str = "",
     ) -> tuple[int, list[dict]]:
         """Read the inventory report's low-stock subset after inventory read authorization."""
         result = await self.session.execute(
             text(f"""
-                WITH stock AS ({INVENTORY_STOCK_SELECT}),
+                WITH stock AS ({INVENTORY_STOCK_SELECT}
+                    AND (:category = '' OR lower(mc.name) = lower(:category))
+                    AND (:warehouse = '' OR EXISTS (
+                        SELECT 1 FROM locations l
+                        WHERE l.id = m.location_id AND l.tenant_id = m.tenant_id
+                        AND l.type = 'warehouse' AND NOT l.is_deleted AND l.is_active
+                        AND (lower(l.name) = lower(:warehouse) OR lower(l.code) = lower(:warehouse))
+                    ))),
                 low AS (SELECT id, name, code, uom, available, reorder_level FROM stock WHERE is_low_stock),
                 page AS (SELECT * FROM low ORDER BY name, code, id LIMIT :limit OFFSET :offset),
                 counts AS (SELECT COUNT(*) AS total FROM low)
                 SELECT counts.total, page.* FROM counts LEFT JOIN page ON true
                 ORDER BY page.name, page.code, page.id
             """).bindparams(bindparam("tenant_id", type_=Uuid())),
-            {"tenant_id": tenant_id, "limit": limit, "offset": offset},
+            {"tenant_id": tenant_id, "limit": limit, "offset": offset, "category": category, "warehouse": warehouse},
         )
         rows = result.mappings().all()
         return int(rows[0]["total"]), [dict(row) for row in rows if row["id"] is not None]

@@ -621,6 +621,8 @@ class FinanceService:
         page: int = 1,
         page_size: int = 25,
         search: Optional[str] = None,
+        due_from: Optional[date] = None,
+        due_to: Optional[date] = None,
     ) -> dict:
         q = select(InvoiceModel).where(
             InvoiceModel.tenant_id == tenant_id,
@@ -631,7 +633,15 @@ class FinanceService:
         if client_id:
             q = q.where(InvoiceModel.client_id == client_id)
         if overdue_only:
-            q = q.where(InvoiceModel.due_date < date.today(), InvoiceModel.status.in_(["SENT", "PARTIAL", "OVERDUE"]))
+            q = q.where(
+                InvoiceModel.due_date < date.today(),
+                InvoiceModel.status.in_(["SENT", "PARTIAL", "OVERDUE"]),
+                InvoiceModel.grand_total > InvoiceModel.paid_amount,
+            )
+        if due_from:
+            q = q.where(InvoiceModel.due_date >= due_from)
+        if due_to:
+            q = q.where(InvoiceModel.due_date <= due_to)
         if search and (term := search.strip()):
             q = q.where(
                 InvoiceModel.invoice_number.icontains(term, autoescape=True)

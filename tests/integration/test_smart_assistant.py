@@ -15,6 +15,7 @@ from backend.app.infrastructure.persistence.database import Base
 from backend.app.infrastructure.persistence.models.assistant_models import AssistantRecordModel
 from backend.app.infrastructure.persistence.models.item_template_model import ItemTemplateModel
 from backend.app.infrastructure.persistence.models.item_variant_model import ItemVariantModel
+from backend.app.infrastructure.persistence.models.location_model import LocationModel
 from backend.app.infrastructure.persistence.models.material_category_model import MaterialCategoryModel
 from backend.app.infrastructure.persistence.models.material_model import MaterialModel
 from backend.app.infrastructure.persistence.models.purchase_order_model import PurchaseOrderLineModel, PurchaseOrderModel
@@ -137,11 +138,19 @@ async def test_assistant_low_stock_returns_tenant_count_names_and_next_page(tmp_
     async with assistant_app(tmp_path / "low-stock.sqlite", claims, initialize=True) as (client, factory):
         async with factory() as session:
             connection = await session.connection()
-            tables = [MaterialCategoryModel.__table__, UnitOfMeasureModel.__table__, MaterialModel.__table__]
+            tables = [MaterialCategoryModel.__table__, UnitOfMeasureModel.__table__, LocationModel.__table__, MaterialModel.__table__]
             await connection.run_sync(lambda conn: Base.metadata.create_all(conn, tables=tables))
+            brass, east = uuid4(), uuid4()
+            session.add_all([
+                MaterialCategoryModel(id=brass, tenant_id=tenant, name="Brass",
+                                      created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc)),
+                LocationModel(id=east, tenant_id=tenant, name="East", type="warehouse"),
+            ])
+            await session.flush()
             session.add_all([
                 MaterialModel(tenant_id=tenant, name=f"Low material {index:02}", code=f"LOW-{index:02}",
-                              current_stock=8, reserved_stock=3, reorder_level=5)
+                              current_stock=8, reserved_stock=3, reorder_level=5,
+                              category_id=brass if index == 0 else None, location_id=east if index == 0 else None)
                 for index in range(12)
             ])
             session.add_all([
@@ -167,8 +176,10 @@ async def test_assistant_low_stock_returns_tenant_count_names_and_next_page(tmp_
         })).json()
         assert "Showing 11–12 of 12 items" in next_page["answer"]
         assert "LOW-11" in next_page["answer"] and "LOW-00" not in next_page["answer"]
+        scoped = (await client.post("commands", json={"text": 'low stock category "Brass" warehouse "East"'})).json()
+        assert "Low-stock items: 1\n" in scoped["answer"] and "LOW-00" in scoped["answer"]
         filtered = (await client.post("commands", json={"text": "low stock in warehouse East"})).json()
-        assert "filters are unavailable" in filtered["answer"] and "Low-stock items: 12" not in filtered["answer"]
+        assert "date filters are unavailable" in filtered["answer"] and "Low-stock items: 12" not in filtered["answer"]
         claims["tid"] = str(other)
         isolated = (await client.post("commands", json={"text": "low stock kitne hain aur naam dikhao"})).json()
         assert "Low-stock items: 1\n" in isolated["answer"] and "LOW-00" not in isolated["answer"]

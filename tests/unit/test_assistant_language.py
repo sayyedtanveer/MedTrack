@@ -98,6 +98,8 @@ def test_existing_examples_keep_their_registered_meaning() -> None:
     ("mujhe production report dikhao", "production_summary"),
     ("गुणवत्ता रिपोर्ट दिखाओ", "quality_summary"),
     ("low stock name low stock count", "inventory_low_stock"),
+    ("pending orders from 2026-01-01 to 2026-02-28", "pending_sales_orders"),
+    ("overdue invoices from 2026-01-01 to 2026-02-28", "overdue_invoices"),
     ("which items are below the reorder point?", "inventory_low_stock"),
     ("low stock mein kitne materials hain?", "inventory_low_stock"),
     ("कम स्टॉक वाली सामग्री के नाम बताओ", "inventory_low_stock"),

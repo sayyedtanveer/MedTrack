@@ -1,4 +1,6 @@
 from dataclasses import asdict
+from datetime import date
+import json
 import re
 from typing import Annotated, AsyncIterator
 from uuid import UUID
@@ -7,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.exc import DBAPIError
 from starlette.concurrency import run_in_threadpool
 
-from backend.app.application.assistant.record_queries import RECORDS, assistant_records
+from backend.app.application.assistant.record_queries import RECORDS, assistant_records, pending_sales_orders
 from backend.app.application.assistant.service import ALGORITHM, REPORT_PAGE_SIZE, TENANT_SCOPE, AssistantService
 from backend.app.application.finance.catalog_sales_report import catalog_sales_report
 from backend.app.application.finance.reporting_service import ReportingService
@@ -70,6 +72,8 @@ ACTION_PERMISSIONS = {
     "production_summary": Permission.MANUFACTURING_READ,
     "inventory_summary": Permission.INVENTORY_READ,
     "inventory_low_stock": Permission.INVENTORY_READ,
+    "pending_sales_orders": Permission.SALES_READ,
+    "overdue_invoices": Permission.INVOICE_VIEW,
     "procurement_summary": Permission.PROCUREMENT_READ,
     "quality_summary": Permission.QUALITY_READ,
     "finance_summary": Permission.REPORT_VIEW_FINANCIAL,
@@ -163,6 +167,29 @@ async def _assistant_answer(result: dict, repo: AssistantRepository) -> dict:
     action_id = result.get("action", {}).get("id", "")
     if action_id == "inventory_low_stock":
         return {**result, **await _low_stock_answer(repo, result["query"])}
+    if action_id == "pending_sales_orders":
+        query = result["query"]
+        start = end = None
+        try:
+            if query:
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}/\d{4}-\d{2}-\d{2}", query):
+                    raise ValueError
+                first, last = query.split("/")
+                start, end = date.fromisoformat(first), date.fromisoformat(last)
+                if start > end:
+                    raise ValueError
+        except ValueError:
+            return {**result, "kind": "answer", "answer": (
+                "Ask for pending orders with an optional order date range, for example from 2026-01-01 to 2026-01-31."
+            )}
+        total, numbers = await pending_sales_orders(repo.session, repo.tenant_id, start, end)
+        lines = [f"Sales orders awaiting approval: {total:,}"]
+        if start and end:
+            lines.append(f"Order dates: {start} to {end}")
+        if total > len(numbers):
+            lines.append(f"Showing {len(numbers)} of {total} orders.")
+        lines.extend(f"• {number}" for number in numbers)
+        return {**result, "kind": "answer", "answer": "\n".join(lines)}
     scope = action_id.removeprefix("count_")
     if action_id.startswith("count_") and scope in RECORDS:
         count, _ = await assistant_records(repo.session, repo.tenant_id, scope)
@@ -179,17 +206,35 @@ async def _low_stock_answer(repo: AssistantRepository, query: str) -> dict:
     if query == "scope_needed":
         return {"kind": "answer", "query": "", "answer": (
             "I can show low-stock names and counts across this workspace. "
-            "Warehouse, category and date filters are unavailable for this report. Ask for low-stock items to see the workspace total."
+            'Use category "Name" or warehouse "Name or code". Stock is a current snapshot, so date filters are unavailable for this report.'
         )}
     if query == "end":
         return {"kind": "answer", "query": "end", "answer": (
             "There are no more low-stock items to show. Ask for low-stock items to refresh the list."
         )}
-    offset = int(query) if re.fullmatch(r"[0-9]{1,7}", query) else 0
+    start, separator, encoded = query.partition("|")
+    offset = int(start) if re.fullmatch(r"[0-9]{1,7}", start) else 0
+    filters: dict[str, str] = {}
+    if separator:
+        try:
+            options = json.loads(encoded)
+            if not isinstance(options, dict) or any(
+                key not in {"category", "warehouse"} or not isinstance(value, str) or not 1 <= len(value) <= 100
+                for key, value in options.items()
+            ):
+                raise ValueError("Invalid filters")
+            filters = options
+        except ValueError:
+            return { "kind": "answer", "query": "end", "answer": "Please ask again with a quoted category or warehouse name." }
     total, rows = await ReportingService(repo.session).inventory_reorder_page(
         repo.tenant_id, limit=REPORT_PAGE_SIZE if query != "count" else 1, offset=offset,
+        category=filters.get("category", ""), warehouse=filters.get("warehouse", ""),
     )
     lines = [f"Low-stock items: {total:,}", "Available stock is at or below the configured reorder level."]
+    if "category" in filters:
+        lines.append(f"Category: {filters['category']}")
+    if "warehouse" in filters:
+        lines.append(f"Assigned warehouse: {filters['warehouse']}. Quantities are material totals.")
     if query == "count" or total == 0:
         return {"kind": "answer", "query": "end", "answer": "\n".join(lines)}
     if not rows:
@@ -205,7 +250,7 @@ async def _low_stock_answer(repo: AssistantRepository, query: str) -> dict:
         lines.append(f"• {row['name']} ({row['code']}) — Available {available}{unit} · Reorder level {reorder}{unit}")
     if end < total:
         lines.append("Say ‘show more’ for the next items.")
-    return {"kind": "answer", "query": str(offset) if end < total else "end", "answer": "\n".join(lines)}
+    return {"kind": "answer", "query": f"{offset}{separator}{encoded}" if end < total else "end", "answer": "\n".join(lines)}
 
 
 @router.post("/commands", response_model=AssistantResponse)

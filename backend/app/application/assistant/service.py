@@ -81,8 +81,9 @@ class AssistantService:
             if phrase in {"show more", "next page", "list more", "aur dikhao", "और दिखाओ"} or (
                 metric and not metric.query and phrase.startswith(("show more ", "list more "))
             ):
-                offset = int(previous_query) if re.fullmatch(r"[0-9]{1,7}", previous_query) else None
-                return self._run(previous_action, str(offset + REPORT_PAGE_SIZE) if offset is not None else "end")
+                start, divider, filters = previous_query.partition("|")
+                offset = int(start) if re.fullmatch(r"[0-9]{1,7}", start) else None
+                return self._run(previous_action, f"{offset + REPORT_PAGE_SIZE}{divider}{filters}" if offset is not None else "end")
             if phrase in {"names", "show names", "list them", "naam batao", "नाम बताओ"}:
                 return self._run(previous_action)
             if phrase in {"count", "how many", "count only", "kitne", "कितने"}:

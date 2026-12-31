@@ -44,6 +44,8 @@ REGISTRY = ActionRegistry((
     Action("production_summary", "Production summary", "report", ("production report", "work order summary", "production report dikhao")),
     Action("inventory_summary", "Inventory summary", "report", ("inventory report", "stock report", "inventory report dikhao")),
     Action("inventory_low_stock", "Show low-stock items", "report", ("low stock count", "low stock names", "stock kam hai", "कम स्टॉक")),
+    Action("pending_sales_orders", "Pending sales orders", "report", ("orders awaiting approval", "pending orders", "approval pending sales orders")),
+    Action("overdue_invoices", "Overdue customer invoices", "report", ("overdue invoices", "past due invoices", "late customer invoices")),
     Action("procurement_summary", "Procurement summary", "report", ("procurement report", "purchase order summary", "purchase report dikhao")),
     Action("quality_summary", "Quality summary", "report", ("quality report", "qc report", "quality report dikhao")),
     Action("finance_summary", "Finance summary", "report", ("finance report", "financial summary", "finance report dikhao")),

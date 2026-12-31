@@ -261,6 +261,8 @@ export const financeService = {
     status?: string
     client_id?: string
     overdue_only?: boolean
+    due_from?: string
+    due_to?: string
     search?: string
     page?: number
     page_size?: number
