@@ -70,6 +70,30 @@ _BOM_CONNECTORS = FILLER | READ | _BOM_DETAIL_TERMS | set(
     "sab purane list historical versioning hua hui huye hote tha कौन कौनसा किस इस उसका उसकी यह वाला में का है बताओ".split()
 )
 
+_COUNT_SCOPES = {"bom", "manufacturing", "inventory", "sales", "procurement"}
+_COUNT_WORDS = {"count", "many", "number", "kitne", "kitni", "कितने", "कितनी", "गिनती", "कुल"}
+_REPORT_ALIASES = {
+    "production_summary": ("production", "manufacturing", "work order", "उत्पादन"),
+    "inventory_summary": ("inventory", "stock", "material", "स्टॉक", "भंडार"),
+    "procurement_summary": ("procurement", "purchase", "purchase order", "खरीद"),
+    "quality_summary": ("quality", "qc", "inspection", "गुणवत्ता"),
+    "finance_summary": ("finance", "financial", "वित्त"),
+}
+_REPORT_METRICS = {
+    "inventory_low_stock": re.compile(
+        r"(?<!\S)(?:low\s+stocks?|(?:stock|inventory) (?:is |running )?low|"
+        r"(?:at or )?below (?:the )?reorder (?:level|point)|reorder risks?|"
+        r"(?:stock|maal|samaan) (?:bahut )?kam|kam (?:stock|maal|samaan)|"
+        r"स्टॉक कम|कम स्टॉक|स्टॉक की कमी|पुनः ऑर्डर स्तर से नीचे)(?!\S)"
+    ),
+}
+_METRIC_WORDS = _COUNT_WORDS | set(
+    "count counts total item items material materials inventory stock level levels names name code codes records more "
+    "report summary status risk name number numbers has kaunsa kaunse kaun hai hain naam kitne kitni currently "
+    "bta batao dikha do sirf only below reorder point mein ye yeh sab saare sare aur कितने कितनी कौन कौनसे कौनसी गिनती संख्या नाम सामग्री आइटम कम स्टॉक वाली वाले"
+    .split()
+)
+
 
 @dataclass(frozen=True)
 class ParsedCommand:
@@ -79,6 +103,22 @@ class ParsedCommand:
     unsupported: bool = False
     period: SalesPeriod = "all"
     bom_version: str | None = None
+
+
+def parse_metric_request(raw: str) -> ParsedCommand | None:
+    phrase = normalize(raw)
+    words = set(phrase.split())
+    if words & (WRITE | UNSUPPORTED | NEGATION) or re.search(r"\bdon['’]t\b", raw, re.IGNORECASE):
+        return None
+    for action_id, metric in _REPORT_METRICS.items():
+        if not metric.search(phrase):
+            continue
+        remainder = set(metric.sub(" ", phrase).split())
+        if remainder - (READ | FILLER | _METRIC_WORDS | {"which"}):
+            return ParsedCommand(action_id, "scope_needed")
+        count_only = bool(remainder & {"only", "sirf", "सिर्फ"} and remainder & {"count", "गिनती", "संख्या"})
+        return ParsedCommand(action_id, "count" if count_only else "")
+    return None
 
 
 @dataclass(frozen=True)
@@ -325,6 +365,9 @@ def _bom_request(
 def parse_command(
     raw: str, *, work_order_context: bool = False, catalog_context: bool = False,
 ) -> ParsedCommand | None:
+    metric = parse_metric_request(raw)
+    if metric:
+        return metric
     quoted = tuple(_QUOTED.finditer(raw))
     codes = [
         code for code in _CODE.finditer(raw)
@@ -339,6 +382,33 @@ def parse_command(
         for word in _TERM.finditer(raw)
     ]
     subjects = _subjects(terms)
+    phrase = normalize(raw)
+    words = {term.value for term in terms}
+    if not words & (WRITE | NEGATION | UNSUPPORTED) and not quoted and not codes:
+        exact = REGISTRY.examples.get(phrase)
+        if exact and (exact.startswith(("count_", "report_")) or exact in _REPORT_ALIASES):
+            return ParsedCommand(exact)
+        trimmed_report = " ".join(term.value for term in terms if term.value not in READ | FILLER)
+        report_action = REGISTRY.examples.get(trimmed_report)
+        if report_action and report_action.startswith("report_"):
+            return ParsedCommand(report_action)
+        if len(subjects) == 1 and subjects[0].action_id in _COUNT_SCOPES:
+            subject = subjects[0]
+            qualifiers = {term.value for term in (*terms[:subject.start], *terms[subject.end:])}
+            count_words = _COUNT_WORDS | {"total"}
+            explicit_orders = words & {"order", "orders", "आदेश", "ऑर्डर", "so"}
+            if (
+                (subject.action_id != "sales" or explicit_orders)
+                and qualifiers & count_words
+                and qualifiers <= (count_words | READ | FILLER | {"have", "system"})
+            ):
+                return ParsedCommand(f"count_{subject.action_id}")
+        report_words = {"report", "summary", "overview", "रिपोर्ट", "सारांश"}
+        if words & report_words:
+            subject_phrase = " ".join(term.value for term in terms if term.value not in READ | FILLER | report_words)
+            for action_id, aliases in _REPORT_ALIASES.items():
+                if subject_phrase in aliases:
+                    return ParsedCommand(action_id)
     work_request = _work_order_request(raw, terms, subjects, codes, work_order_context)
     if work_request:
         return work_request
@@ -348,8 +418,6 @@ def parse_command(
     bom_request = _bom_request(raw, terms, subjects, codes, catalog_context)
     if bom_request:
         return bom_request
-    phrase = normalize(raw)
-    words = {term.value for term in terms}
     if _HOW_TO.search(phrase) and not words & NEGATION:
         topic = subjects[0].action_id if subjects else ""
         if not topic and words & {"receive", "receiving"} and words & {"goods", "delivery", "shipment"}:

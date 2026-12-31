@@ -1,4 +1,5 @@
 from dataclasses import asdict
+import re
 from typing import Annotated, AsyncIterator
 from uuid import UUID
 
@@ -6,8 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.exc import DBAPIError
 from starlette.concurrency import run_in_threadpool
 
-from backend.app.application.assistant.service import ALGORITHM, TENANT_SCOPE, AssistantService
+from backend.app.application.assistant.record_queries import RECORDS, assistant_records
+from backend.app.application.assistant.service import ALGORITHM, REPORT_PAGE_SIZE, TENANT_SCOPE, AssistantService
 from backend.app.application.finance.catalog_sales_report import catalog_sales_report
+from backend.app.application.finance.reporting_service import ReportingService
 from backend.app.application.rbac.service import get_effective_role_permissions, normalize_role_name
 from backend.app.domain.assistant.intent import normalize
 from backend.app.domain.assistant.registry import REGISTRY, Action
@@ -64,11 +67,23 @@ ACTION_PERMISSIONS = {
     "supplier_invoices": Permission.SUPPLIER_INVOICE_VIEW,
     "dies": Permission.MANUFACTURING_READ,
     "reports": Permission.REPORTS_READ,
+    "production_summary": Permission.MANUFACTURING_READ,
+    "inventory_summary": Permission.INVENTORY_READ,
+    "inventory_low_stock": Permission.INVENTORY_READ,
+    "procurement_summary": Permission.PROCUREMENT_READ,
+    "quality_summary": Permission.QUALITY_READ,
+    "finance_summary": Permission.REPORT_VIEW_FINANCIAL,
+    "report_manufacturing_kpis": Permission.MANUFACTURING_READ,
+    "report_output": Permission.MANUFACTURING_READ,
+    "report_top_clients": Permission.SALES_READ,
+    "report_finance_profit_loss": Permission.REPORT_VIEW_FINANCIAL,
+    "report_finance_cash_flow": Permission.REPORT_VIEW_FINANCIAL,
     "planning": Permission.MANUFACTURING_READ,
     "create_sales": Permission.SALES_WRITE,
     "create_purchase": Permission.PROCUREMENT_WRITE,
     "create_work": Permission.MANUFACTURING_WRITE,
 }
+ACTION_PERMISSIONS.update({f"count_{scope}": ACTION_PERMISSIONS[scope] for scope in RECORDS})
 
 
 async def assistant_repository(
@@ -145,12 +160,52 @@ def _missing_schema(exc: DBAPIError) -> bool:
 
 
 async def _assistant_answer(result: dict, repo: AssistantRepository) -> dict:
-    if result.get("action", {}).get("id") != "sales_summary":
+    action_id = result.get("action", {}).get("id", "")
+    if action_id == "inventory_low_stock":
+        return {**result, **await _low_stock_answer(repo, result["query"])}
+    scope = action_id.removeprefix("count_")
+    if action_id.startswith("count_") and scope in RECORDS:
+        count, _ = await assistant_records(repo.session, repo.tenant_id, scope)
+        return {**result, "kind": "answer", "answer": f"Total {RECORDS[scope][2]}: {count:,} (excluding deleted records)."}
+    if action_id != "sales_summary":
         return result
     answer = await catalog_sales_report(
         repo.session, repo.tenant_id, result["query"], result.get("period", "all"),
     )
     return {**result, "kind": "answer", "answer": answer}
+
+
+async def _low_stock_answer(repo: AssistantRepository, query: str) -> dict:
+    if query == "scope_needed":
+        return {"kind": "answer", "query": "", "answer": (
+            "I can show low-stock names and counts across this workspace. "
+            "Warehouse, category and date filters are unavailable for this report. Ask for low-stock items to see the workspace total."
+        )}
+    if query == "end":
+        return {"kind": "answer", "query": "end", "answer": (
+            "There are no more low-stock items to show. Ask for low-stock items to refresh the list."
+        )}
+    offset = int(query) if re.fullmatch(r"[0-9]{1,7}", query) else 0
+    total, rows = await ReportingService(repo.session).inventory_reorder_page(
+        repo.tenant_id, limit=REPORT_PAGE_SIZE if query != "count" else 1, offset=offset,
+    )
+    lines = [f"Low-stock items: {total:,}", "Available stock is at or below the configured reorder level."]
+    if query == "count" or total == 0:
+        return {"kind": "answer", "query": "end", "answer": "\n".join(lines)}
+    if not rows:
+        lines.append("There are no items on this page. Ask for low-stock items to refresh the list.")
+        return {"kind": "answer", "query": "end", "answer": "\n".join(lines)}
+    end = offset + len(rows)
+    if offset or end < total:
+        lines.append(f"Showing {offset + 1:,}–{end:,} of {total:,} items.")
+    for row in rows:
+        available = f"{row['available']:,.4f}".rstrip("0").rstrip(".")
+        reorder = f"{row['reorder_level']:,.4f}".rstrip("0").rstrip(".")
+        unit = f" {row['uom']}" if row["uom"] else ""
+        lines.append(f"• {row['name']} ({row['code']}) — Available {available}{unit} · Reorder level {reorder}{unit}")
+    if end < total:
+        lines.append("Say ‘show more’ for the next items.")
+    return {"kind": "answer", "query": str(offset) if end < total else "end", "answer": "\n".join(lines)}
 
 
 @router.post("/commands", response_model=AssistantResponse)

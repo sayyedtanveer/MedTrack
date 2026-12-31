@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
-import { Bot, Mic, Send, Sparkles, Volume2, VolumeX, Zap, Trash2, Info } from "lucide-react"
+import { Bot, Mic, Send, Sparkles, Volume2, VolumeX, Zap, Trash2 } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -10,18 +10,12 @@ import { extractErrorMessage } from "@/services/api-client"
 import { useAssistantVoice } from "../hooks/useAssistantVoice"
 import { assistantApi } from "../services/assistantApi"
 import { bomDetails, bomPageContext } from "../services/bomDetails"
-import { assistantDestinations, findGuideTargets, searchErp } from "../services/erpActions"
+import { assistantDestinations, findGuideTargets, readAssistantReport, searchErp } from "../services/erpActions"
 import { workOrderGuidance, workOrderPageId } from "../services/workOrderGuidance"
 import { workflowHelp } from "../services/workflowHelp"
-import { analyzePrompt, createPromptHint, getContextualSuggestions } from "../services/promptEnhancer"
-import { toApiCommand } from "../services/intelligentQueryParser"
-import { parseAdvanced } from "../services/advancedQueryParser"
-import { chatMemory } from "../services/chatMemoryManager"
 import { SiriOrb } from "./SiriOrb"
 import type { AssistantAction, AssistantResponse, CommandContext, SearchResult } from "../types/assistantTypes"
 
-// Import super smart parser with proper typing
-import { parseSuperSmart } from "../services/superSmartParser"
 
 interface Message {
   id: number
@@ -32,6 +26,33 @@ interface Message {
   destination?: string
   checklist?: string[]
   details?: { label: string; lines: string[] }[]
+  hasMore?: boolean
+}
+
+function ReplyText({ text }: { text: string }): ReactNode {
+  const blocks: (string | string[])[] = []
+  for (const line of text.split("\n").map(part => part.trim()).filter(Boolean)) {
+    if (line.startsWith("• ")) {
+      const previous = blocks[blocks.length - 1]
+      if (Array.isArray(previous)) previous.push(line.slice(2))
+      else blocks.push([line.slice(2)])
+    } else {
+      blocks.push(line)
+    }
+  }
+
+  return <div className="space-y-2 break-words leading-relaxed">
+    {blocks.map((block, index) => {
+      if (Array.isArray(block)) return (
+        <ul key={index} className="list-disc space-y-1 pl-5">
+          {block.map((item, row) => <li key={row}>{item}</li>)}
+        </ul>
+      )
+      const field = /^([^:]{1,72}):\s+(.+)$/.exec(block)
+      if (field) return <p key={index}><strong>{field[1]}:</strong> {field[2]}</p>
+      return <p key={index} className={index === 0 && blocks.length > 1 ? "font-semibold" : undefined}>{block}</p>
+    })}
+  </div>
 }
 
 export function SmartAssistant(): ReactNode {
@@ -48,7 +69,7 @@ export function SmartAssistant(): ReactNode {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [remember, setRemember] = useState(true)
-  const [showMemoryStats, setShowMemoryStats] = useState(false)
+  const mounted = useRef(false)
   const nextId = useRef(0)
   const inFlight = useRef(false)
   const thread = useRef<HTMLDivElement>(null)
@@ -60,37 +81,24 @@ export function SmartAssistant(): ReactNode {
     if (open && thread.current) thread.current.scrollTop = thread.current.scrollHeight
   }, [busy, messages, open])
 
-  // Auto-greet when dialog opens
   useEffect(() => {
-    if (open && voice.canSpeak && messages.length === 0) {
-      // Speak greeting when dialog opens (always, not just when readReplies is on)
-      setTimeout(() => {
-        const greeting = "नमस्ते! Ask your query. You can speak or type."
-        voice.speak(greeting)
-      }, 800)
-    }
-  }, [open, voice.canSpeak])
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   function append(message: Omit<Message, "id">): void {
+    if (!mounted.current) return
     const id = ++nextId.current
-    const newMessage = { ...message, id }
-    
-    // Add to React state (UI)
-    setMessages(previous => [...previous.slice(-39), newMessage])
-    
-    // Add to memory manager (auto-cleanup)
-    chatMemory.add({
-      id,
-      source: message.source,
-      text: message.text,
-    })
-    
+    setMessages(previous => [...previous.slice(-39), { ...message, id }])
     if (message.source === "assistant") voice.speak(message.text)
   }
 
   async function handleResponse(response: AssistantResponse, confirmed = false): Promise<void> {
     if (response.kind === "answer" && response.answer) {
-      append({ source: "assistant", text: response.answer })
+      append({
+        source: "assistant", text: response.answer,
+        hasMore: response.action?.id === "inventory_low_stock" && /^[0-9]+$/.test(response.query),
+      })
       if (response.action?.kind === "report") {
         setContext({ previous_action: response.action.id, previous_query: response.query })
       }
@@ -122,6 +130,12 @@ export function SmartAssistant(): ReactNode {
     const saved = response.learned
       ? confirmed ? "Saved to your command patterns. " : "Recognized a saved command. "
       : ""
+    if (action.kind === "report" && (action.id.endsWith("_summary") || action.id.startsWith("report_"))) {
+      const report = await readAssistantReport(action.id)
+      setContext({})
+      append({ source: "assistant", ...report, text: saved + report.text })
+      return
+    }
     if (action.id === "workflow_help") {
       const help = workflowHelp(response.query, response.search_scopes, canOpenProductMaster)
       setContext({})
@@ -210,210 +224,20 @@ export function SmartAssistant(): ReactNode {
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault()
-    const text = draft.trim()
+    sendCommand(draft.trim())
+  }
+
+  function sendCommand(text: string): void {
     if (!text || inFlight.current) return
     
-    // Step 1: Use SUPER SMART parser (handles Hindi/Hinglish perfectly)
-    const superParsed = parseSuperSmart ? parseSuperSmart(text) : null
-    
-    if (superParsed) {
-      console.log("🧠 Super Smart Parse:", superParsed)
-    }
-    
-    // Step 2: If high confidence, try DIRECT DATABASE QUERY
-    if (superParsed && superParsed.confidence === "high" && (superParsed.intent === "count" || superParsed.intent === "list")) {
-      if (superParsed.entity !== "unknown") {
-        void perform(async () => {
-          try {
-            // Call NEW dynamic query endpoint
-            const dbResult = await assistantApi.dynamicQuery(
-              superParsed.intent,
-              superParsed.entity,
-              {}
-            )
-            
-            append({ source: "user", text })
-            
-            if (superParsed.intent === "count") {
-              const reply = `✅ ${superParsed.interpretation}\n\n**Total: ${dbResult.count || 0}** ${superParsed.entity.replace("_", " ")}s`
-              append({
-                source: "assistant",
-                text: reply
-              })
-            } else {
-              const items = dbResult.results.slice(0, 10).map((r: any, i: number) => 
-                `${i + 1}. ${r.code || r.name || r.id || 'Item'} ${r.status ? `(${r.status})` : ''}`
-              ).join("\n")
-              
-              const reply = `✅ ${superParsed.interpretation}\n\n**Found ${dbResult.count}** (showing top ${Math.min(dbResult.results.length, 10)}):\n\n${items}`
-              append({
-                source: "assistant",
-                text: reply
-              })
-            }
-            
-            setDraft("")
-            return
-          } catch (error) {
-            console.error("Dynamic query failed:", error)
-            append({ source: "user", text })
-            append({
-              source: "assistant",
-              text: `❌ Sorry, couldn't fetch data. Error: ${extractErrorMessage(error)}`
-            })
-            setDraft("")
-            return
-          }
-        })
-        return
-      }
-    }
-    
-    // Step 3: Medium confidence - show interpretation and try database
-    if (superParsed && superParsed.confidence === "medium" && superParsed.entity !== "unknown") {
-      append({ source: "user", text })
-      append({
-        source: "assistant",
-        text: `💡 I think you mean: "${superParsed.interpretation}"\n\nLet me try...`
-      })
-      
-      // Try the query
-      void perform(async () => {
-        try {
-          const dbResult = await assistantApi.dynamicQuery(
-            superParsed.intent,
-            superParsed.entity,
-            {}
-          )
-          
-          if (superParsed.intent === "count") {
-            append({
-              source: "assistant",
-              text: `**Total: ${dbResult.count || 0}** ${superParsed.entity.replace("_", " ")}s`
-            })
-          } else {
-            const items = dbResult.results.slice(0, 5).map((r: any, i: number) => 
-              `${i + 1}. ${r.code || r.name || 'Item'}`
-            ).join("\n")
-            append({
-              source: "assistant",
-              text: `Found ${dbResult.count}:\n\n${items}`
-            })
-          }
-        } catch (error) {
-          append({
-            source: "assistant",
-            text: `Could not fetch. Try being more specific: "kitne work orders hain?" or "show all BOMs"`
-          })
-        }
-      })
-      setDraft("")
-      return
-    }
-    
-    // Step 4: Low confidence - provide helpful suggestions
-    if (superParsed && superParsed.confidence === "low") {
-      const contextSuggestions = getContextualSuggestions(pathname, currentWorkOrder, bomContext)
-      
-      append({ source: "user", text })
-      append({ 
-        source: "assistant", 
-        text: `❓ I didn't quite understand. Try asking:\n\n${contextSuggestions.slice(0, 5).join("\n")}\n\nOr try: "work order kitne hain?", "show all materials", "total BOMs"`
-      })
-      setDraft("")
-      return
-    }
-    
-    // Fallback to old advanced parser
-    const parsed = parseAdvanced(text)
-    
-    // Step 2: Try DIRECT DATABASE QUERY for count/list intents
-    if (parsed.intent === "count" || parsed.intent === "list") {
-      const entity = parsed.entities.entity || parsed.entities.type
-      
-      if (entity) {
-        void perform(async () => {
-          try {
-            // Call NEW dynamic query endpoint
-            const dbResult = await assistantApi.dynamicQuery(parsed.intent, entity, parsed.entities)
-            
-            append({ source: "user", text })
-            
-            if (parsed.intent === "count") {
-              append({
-                source: "assistant",
-                text: `Total ${entity}s in system: **${dbResult.count || 0}**`
-              })
-            } else {
-              append({
-                source: "assistant",
-                text: `Found ${dbResult.count || 0} ${entity}s (showing top ${Math.min(dbResult.results.length, 10)}):\n\n${dbResult.results.slice(0, 10).map((r, i) => `${i + 1}. ${r.code || r.name || r.id}`).join("\n")}`
-              })
-            }
-            
-            setDraft("")
-            return
-          } catch (error) {
-            console.error("Dynamic query failed, falling back to backend:", error)
-            // Fallback to old method
-          }
-        })
-      }
-    }
-    
-    // Step 3: If query needs clarification, provide smart suggestions
-    if (parsed.needsData && parsed.confidence < 0.6) {
-      const contextSuggestions = getContextualSuggestions(pathname, currentWorkOrder, bomContext)
-      
-      append({ source: "user", text })
-      append({ 
-        source: "assistant", 
-        text: `I understood you want to ${parsed.intent.replace("_", " ")}, but I need more details:\n\n${parsed.suggestedQuery}\n\nTry:\n${contextSuggestions.slice(0, 3).join("\n")}`
-      })
-      setDraft("")
-      return
-    }
-    
-    // Step 3: Convert parsed query to better API command
-    const enhancedText = parsed.confidence > 0.5 && parsed.confidence < 0.9
-      ? toApiCommand(parsed)
-      : text
-    
-    // Step 4: Analyze for vagueness as fallback
-    const analysis = analyzePrompt(enhancedText)
-    
-    // Step 5: If still too vague after enhancement, show hints
-    if (analysis.needsClarification && analysis.confidence === "low" && enhancedText.length < 5) {
-      const contextSuggestions = getContextualSuggestions(pathname, currentWorkOrder, bomContext)
-      const hint = createPromptHint(analysis, contextSuggestions)
-      
-      append({ source: "user", text })
-      append({ 
-        source: "assistant", 
-        text: hint || "Could you be more specific? Try asking about work orders, inventory, sales, or BOMs."
-      })
-      setDraft("")
-      return
-    }
-    
-    // Step 6: Send to backend
+    append({ source: "user", text })
     void perform(async () => {
-      const reply = await assistantApi.command(enhancedText, {
+      const reply = await assistantApi.command(text, {
         ...context,
         ...(currentWorkOrder && { current_work_order_id: currentWorkOrder }),
         ...((bomContext.bomId || bomContext.productId) && { catalog_context: true }),
       })
-      append({ source: "user", text })
-      setDraft("")
-      
-      // Show parsing confidence if medium (debugging)
-      if (parsed.confidence > 0.4 && parsed.confidence < 0.8) {
-        append({
-          source: "assistant",
-          text: `💡 Interpreted: "${parsed.suggestedQuery}"`
-        })
-      }
-      
+      setDraft(current => current.trim() === text ? "" : current)
       await handleResponse(reply)
     })
   }
@@ -431,21 +255,13 @@ export function SmartAssistant(): ReactNode {
 
   function changeOpen(next: boolean): void {
     setOpen(next)
-    if (!next) {
-      voice.stopVoice()
-      // Auto-cleanup when closing if needed
-      const stats = chatMemory.getStats()
-      if (stats.shouldCleanup) {
-        chatMemory.cleanup()
-      }
-    }
+    if (!next) voice.stopVoice()
   }
 
   function clearChat(): void {
-    const count = chatMemory.clear()
     setMessages([])
     setContext({})
-    voice.speak(`Cleared ${count} messages. Chat is now empty.`)
+    voice.stopVoice()
   }
 
   return (
@@ -453,7 +269,7 @@ export function SmartAssistant(): ReactNode {
       <DialogTrigger asChild>
         <Button
           className="group fixed bottom-20 left-3 z-40 gap-2 rounded-full bg-gradient-to-r from-blue-600 to-purple-600 shadow-lg transition-all hover:scale-110 hover:shadow-xl active:scale-95 md:bottom-6 md:left-auto md:right-6"
-          aria-label="Open MedTrack AI Assistant"
+          aria-label="Open MedTrack Assistant"
         >
           <Sparkles className="h-5 w-5 animate-pulse" aria-hidden="true" />
           <span className="hidden text-white sm:inline">AI Assistant</span>
@@ -495,6 +311,17 @@ export function SmartAssistant(): ReactNode {
                 </select>
               </div>
             )}
+            {voice.microphones.length > 1 && (
+              <select aria-label="Microphone input" value={voice.microphoneId}
+                onChange={event => voice.setMicrophoneId(event.target.value)}
+                disabled={voice.listening || voice.openingMicrophone || voice.voicePending}
+                className="max-w-full rounded-md border bg-background px-2 py-1.5">
+                <option value="">Default microphone</option>
+                {voice.microphones.filter(device => device.deviceId !== "default").map((device, index) => (
+                  <option key={device.deviceId} value={device.deviceId}>{device.label || `Microphone ${index + 1}`}</option>
+                ))}
+              </select>
+            )}
             
             {voice.canSpeak && (
               <label className="flex cursor-pointer items-center gap-2 rounded-md border border-green-300 bg-white px-3 py-1.5 shadow-sm transition-all hover:border-green-400 hover:shadow-md dark:border-green-700 dark:bg-gray-800">
@@ -506,11 +333,18 @@ export function SmartAssistant(): ReactNode {
                 <input 
                   type="checkbox" 
                   checked={voice.readReplies} 
+                  aria-label="Read replies aloud"
                   onChange={event => voice.changeReadReplies(event.target.checked)}
                   className="sr-only"
                 />
-                <span className="text-xs font-medium">Voice Response</span>
+                <span className="text-xs font-medium">Read replies aloud</span>
               </label>
+            )}
+            {voice.canSpeak && latest?.source === "assistant" && (
+              <Button type="button" variant="outline" size="sm" disabled={voice.listening}
+                onClick={() => voice.speak(latest.text, true)}>
+                <Volume2 aria-hidden="true" /> Play latest reply
+              </Button>
             )}
             
             {hasPermission("rbac:write") && (
@@ -535,61 +369,19 @@ export function SmartAssistant(): ReactNode {
               </button>
             )}
             
-            {/* Memory Stats Toggle */}
-            <button
-              onClick={() => setShowMemoryStats(!showMemoryStats)}
-              className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-xs font-medium text-gray-600 shadow-sm transition-all hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400"
-              title="Memory stats"
-            >
-              <Info className="h-3 w-3" />
-            </button>
           </div>
         </div>
-
-        {/* Memory Stats Banner */}
-        {showMemoryStats && (
-          <div className="shrink-0 rounded-lg border border-gray-300 bg-gray-50 p-2 text-xs dark:border-gray-600 dark:bg-gray-800">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-gray-700 dark:text-gray-300">Memory Stats:</span>
-              <button 
-                onClick={() => setShowMemoryStats(false)}
-                className="text-gray-500 hover:text-gray-700"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="mt-1 grid grid-cols-3 gap-2 text-gray-600 dark:text-gray-400">
-              <div>
-                <span className="font-semibold">{chatMemory.getStats().totalMessages}</span>
-                <span className="ml-1">messages</span>
-              </div>
-              <div>
-                <span className="font-semibold">{Math.round(chatMemory.getStats().totalSizeBytes / 1024)}</span>
-                <span className="ml-1">KB</span>
-              </div>
-              <div>
-                <span className="font-semibold">{Math.round(chatMemory.getStats().oldestMessageAge / 60000)}</span>
-                <span className="ml-1">min old</span>
-              </div>
-            </div>
-            {chatMemory.getStats().shouldCleanup && (
-              <div className="mt-1 text-orange-600 dark:text-orange-400">
-                ⚠️ Auto-cleanup will run soon
-              </div>
-            )}
-          </div>
-        )}
 
         {/* Conversation Thread with Enhanced UI */}
         <div ref={thread} className="min-h-28 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 text-sm" role="log" aria-label="Conversation">
           {!messages.length && (
             <div className="space-y-6">
               {/* 3D Siri Orb */}
-              <SiriOrb 
+              {voice.canRecognize && <SiriOrb
                 isListening={voice.listening}
                 isOpening={voice.openingMicrophone}
                 onTap={voice.toggleListening}
-              />
+              />}
               
               {/* Welcome Message */}
               <div className="text-center">
@@ -597,7 +389,7 @@ export function SmartAssistant(): ReactNode {
                   नमस्ते! How can I help you today?
                 </p>
                 <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                  Tap the orb to speak, or type your question below
+                  {voice.canRecognize ? "Tap the microphone to speak, or type your question." : "Type your question below."}
                 </p>
               </div>
               
@@ -614,27 +406,27 @@ export function SmartAssistant(): ReactNode {
                     </span>
                   </button>
                   <button
-                    onClick={() => setDraft("saare work orders dikhao")}
+                    onClick={() => setDraft("Production report dikhao")}
                     className="group rounded-full bg-gradient-to-r from-purple-100 to-purple-200 px-4 py-2 text-xs font-medium text-purple-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-purple-900/30 dark:to-purple-800/30 dark:text-purple-300"
                   >
                     <span className="flex items-center gap-1">
-                      🏭 "Show work orders"
+                      🏭 "Production report"
                     </span>
                   </button>
                   <button
-                    onClick={() => setDraft("Stock levels dikhao")}
+                    onClick={() => setDraft("Low stock names and count")}
                     className="group rounded-full bg-gradient-to-r from-green-100 to-green-200 px-4 py-2 text-xs font-medium text-green-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-green-900/30 dark:to-green-800/30 dark:text-green-300"
                   >
                     <span className="flex items-center gap-1">
-                      📦 "Stock levels"
+                      📦 "Low-stock items"
                     </span>
                   </button>
                   <button
-                    onClick={() => setDraft("pending sales orders")}
+                    onClick={() => setDraft("How much did we sell last month?")}
                     className="group rounded-full bg-gradient-to-r from-orange-100 to-orange-200 px-4 py-2 text-xs font-medium text-orange-700 shadow-sm transition-all hover:scale-105 hover:shadow-md active:scale-95 dark:from-orange-900/30 dark:to-orange-800/30 dark:text-orange-300"
                   >
                     <span className="flex items-center gap-1">
-                      📋 "Pending orders"
+                      📋 "Sales last month"
                     </span>
                   </button>
                 </div>
@@ -643,16 +435,19 @@ export function SmartAssistant(): ReactNode {
           )}
           
           {messages.map(message => (
-            <div key={message.id} className={
+            <div key={message.id} role={message.source === "assistant" ? "article" : undefined} aria-label={message.source === "assistant" ? "Assistant reply" : undefined} className={
               message.source === "user"
                 ? "ml-8 animate-slideInRight rounded-2xl rounded-br-sm bg-gradient-to-br from-blue-500 to-blue-600 p-3 text-white shadow-md"
                 : "mr-4 animate-slideInLeft rounded-2xl rounded-bl-sm border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
             }>
-              <p className="whitespace-pre-wrap break-words">{message.text}</p>
+              {message.source === "assistant" ? <ReplyText text={message.text} />
+                : <p className="whitespace-pre-wrap break-words">{message.text}</p>}
               {message.details?.map(detail => (
                 <details key={detail.label} className="mt-2">
                   <summary className="cursor-pointer font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400">{detail.label}</summary>
-                  <p className="mt-1 whitespace-pre-wrap break-words text-gray-700 dark:text-gray-300">{detail.lines.join("\n")}</p>
+                  <div className="mt-1 text-gray-700 dark:text-gray-300">
+                    <ReplyText text={detail.lines.join("\n")} />
+                  </div>
                 </details>
               ))}
               {!!message.results?.length && <ul className="mt-2 space-y-2">
@@ -669,8 +464,21 @@ export function SmartAssistant(): ReactNode {
               </div>}
               {message.destination && <Link to={message.destination} onClick={() => changeOpen(false)}
                 className="mt-2 inline-block rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md">
-                {message.checklist ? "Continue to form →" : "Open module →"}
+                {message.checklist ? "Continue to the ERP form" : "Open in MedTrack"}
               </Link>}
+              {message.source === "assistant" && voice.canSpeak && (
+                <div className="mt-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => voice.speak(message.text, true)}>
+                    <Volume2 aria-hidden="true" /> Play reply
+                  </Button>
+                </div>
+              )}
+              {message === latest && message.hasMore && !busy && (
+                <Button type="button" variant="outline" size="sm" className="mt-2"
+                  onClick={() => sendCommand("show more")}>
+                  Show more low-stock items
+                </Button>
+              )}
               {message === latest && !busy && pending?.choices.length ? (
                 <div className="mt-3 space-y-2">
                   <div className="flex flex-wrap gap-2">
@@ -744,7 +552,7 @@ export function SmartAssistant(): ReactNode {
               disabled={busy || voice.voicePending} 
               aria-pressed={voice.listening}
               onClick={voice.toggleListening}
-              aria-label={voice.openingMicrophone ? "Opening microphone..." : voice.listening ? "Stop listening (tap to finish)" : "Start voice input"}
+              aria-label={voice.openingMicrophone ? "Opening microphone" : voice.listening ? "Stop listening" : "Start voice input"}
               className={`shrink-0 transition-all ${
                 voice.listening || voice.openingMicrophone
                   ? "animate-pulse border-red-500 bg-red-500 text-white shadow-lg hover:bg-red-600 dark:bg-red-600 dark:text-white"

@@ -52,7 +52,8 @@ export async function workOrderGuidance(reference: string, pageId?: string): Pro
   const status = progress.status.replace(/_/g, " ")
   const lines = [
     `${progress.wo_number} · ${status}`,
-    `Produced ${quantity.format(progress.produced_quantity)} of ${quantity.format(progress.planned_quantity)} planned (${quantity.format(progress.percent_complete)}%). ${quantity.format(progress.remaining_quantity)} remaining.`,
+    `Produced ${quantity.format(progress.produced_quantity)} of ${quantity.format(progress.planned_quantity)} planned (${quantity.format(progress.percent_complete)}%).`,
+    `Remaining: ${quantity.format(progress.remaining_quantity)}`,
   ]
   const operations = progress.operations
   if (operations.length) {

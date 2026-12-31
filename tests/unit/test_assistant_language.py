@@ -91,6 +91,22 @@ def test_existing_examples_keep_their_registered_meaning() -> None:
             assert result.action_id == action_id, phrase
 
 
+@pytest.mark.parametrize(("text", "action_id"), [
+    ("कितने बीओएम हैं?", "count_bom"),
+    ("work orders kitne hain?", "count_manufacturing"),
+    ("how many sales orders do we have?", "count_sales"),
+    ("mujhe production report dikhao", "production_summary"),
+    ("गुणवत्ता रिपोर्ट दिखाओ", "quality_summary"),
+    ("low stock name low stock count", "inventory_low_stock"),
+    ("which items are below the reorder point?", "inventory_low_stock"),
+    ("low stock mein kitne materials hain?", "inventory_low_stock"),
+    ("कम स्टॉक वाली सामग्री के नाम बताओ", "inventory_low_stock"),
+])
+def test_recognizes_counts_and_reports(text: str, action_id: str) -> None:
+    result = parse_command(text)
+    assert result is not None and result.action_id == action_id
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize(("phrase", "context", "action", "query", "version"), [
     ("is product ka kaunsa BOM version hai", True, "bom_details", "", None),

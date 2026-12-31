@@ -6,7 +6,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from backend.app.domain.assistant.intent import IntentClassifier, normalize, synonymize
-from backend.app.domain.assistant.language import SalesPeriod, learning_key, parse_command, report_followup
+from backend.app.domain.assistant.language import SalesPeriod, learning_key, parse_command, parse_metric_request, report_followup
 from backend.app.domain.assistant.registry import Action, REGISTRY, match_example, search_term
 
 
@@ -26,6 +26,7 @@ class Repository(Protocol):
 
 TENANT_SCOPE = "tenant"
 ALGORITHM = "multinomial-naive-bayes-v1"
+REPORT_PAGE_SIZE = 10
 FOLLOW_UP = {
     "it", "that", "same", "same one", "show it", "find it", "show those",
     "wo dikhao", "wahi dikhao", "वही दिखाओ", "उसे दिखाओ",
@@ -73,6 +74,23 @@ class AssistantService:
         phrase = normalize(text)
         if not phrase or len(phrase) > 320:
             return {"kind": "unrecognized", "choices": []}
+
+        # Explicit metrics take precedence over older saved navigation patterns.
+        metric = parse_metric_request(text)
+        if previous_action == "inventory_low_stock" and previous_action in self.actions:
+            if phrase in {"show more", "next page", "list more", "aur dikhao", "और दिखाओ"} or (
+                metric and not metric.query and phrase.startswith(("show more ", "list more "))
+            ):
+                offset = int(previous_query) if re.fullmatch(r"[0-9]{1,7}", previous_query) else None
+                return self._run(previous_action, str(offset + REPORT_PAGE_SIZE) if offset is not None else "end")
+            if phrase in {"names", "show names", "list them", "naam batao", "नाम बताओ"}:
+                return self._run(previous_action)
+            if phrase in {"count", "how many", "count only", "kitne", "कितने"}:
+                return self._run(previous_action, "count")
+        if metric and metric.action_id:
+            if metric.action_id not in self.actions:
+                return {"kind": "unavailable"}
+            return self._run(metric.action_id, metric.query)
 
         repository = self.repository
         synonyms: dict[str, str] = {}
@@ -154,6 +172,11 @@ class AssistantService:
             if versions and versions[0].payload.get("algorithm") == ALGORITHM:
                 classifier = IntentClassifier.restore(versions[0].payload["features"])
                 model_version = versions[0].key
+            personal = await repository.list("pattern", scope=self.personal_scope, limit=100)
+            classifier.add_samples(
+                (synonymize(row.key, synonyms), row.payload["action_id"])
+                for row in personal if row.payload.get("action_id") in self.actions
+            )
         ranked = [action_id for action_id, _ in classifier.rank(canonical, set(self.actions))]
         candidates = parsed.choices if parsed else ()
         choices = list(dict.fromkeys([*(action for action in candidates if action in self.actions), *ranked, *self.actions]))

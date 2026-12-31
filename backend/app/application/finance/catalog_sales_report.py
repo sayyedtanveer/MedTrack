@@ -150,8 +150,13 @@ async def catalog_sales_report(
         if not scored or scored[0][1] < 0.83:
             return f'I couldn’t match “{query}” to this workspace’s catalog. Try a category, product name, or SKU.'
         match, confidence = scored[0]
-        margin = 0.0 if confidence >= 1 else 0.04
-        alternatives = [item for item, score in scored if confidence - score <= margin]
+        if confidence < 1:
+            suggestions = list(dict.fromkeys(
+                item.name for item, score in scored if score >= max(0.83, confidence - 0.04)
+            ))[:4]
+            names = ", ".join(f'“{name}”' for name in suggestions)
+            return f'Did you mean {names}?\nAsk again with an exact catalog name or SKU to see the sales total.'
+        alternatives = [item for item, score in scored if score == confidence]
         if len(alternatives) > 1:
             names = ", ".join(f"{item.name} ({item.kind}, {item.code})" for item in alternatives[:4])
             return f"I found several catalog matches: {names}. Which product, category, or SKU did you mean?"

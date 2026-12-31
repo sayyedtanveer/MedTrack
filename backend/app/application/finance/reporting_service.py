@@ -6,7 +6,7 @@ import uuid
 from datetime import date
 from typing import Dict, List, Optional
 
-from sqlalchemy import text
+from sqlalchemy import Uuid, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.application.finance.finance_service import FinanceService
@@ -24,6 +24,20 @@ ROLE_REPORT_ACCESS = {
     "SUPPLIER": [],
 }
 
+INVENTORY_STOCK_SELECT = """
+    SELECT m.id, m.name, m.code, mc.name AS category, u.code AS uom,
+           m.current_stock AS quantity_on_hand, m.reserved_stock AS quantity_reserved,
+           m.current_stock - m.reserved_stock AS available, m.reorder_level,
+           CASE WHEN m.reorder_level IS NULL THEN false
+                ELSE m.current_stock - m.reserved_stock <= m.reorder_level END AS is_low_stock
+    FROM materials m
+    LEFT JOIN material_categories mc ON mc.id = m.category_id
+        AND mc.tenant_id = m.tenant_id AND NOT mc.is_deleted
+    LEFT JOIN units_of_measure u ON u.id = m.base_unit_id
+        AND u.tenant_id = m.tenant_id AND NOT u.is_deleted
+    WHERE m.tenant_id = :tenant_id AND m.is_deleted = false
+"""
+
 
 class ReportingService:
     """Role-aware reporting facade. Financial reports delegate to FinanceService."""
@@ -40,32 +54,28 @@ class ReportingService:
     async def inventory_summary(self, tenant_id: uuid.UUID, role: str) -> List[Dict]:
         self._check_access(role, "inventory")
         result = await self.session.execute(
-            text(
-                """
-                SELECT
-                    m.id,
-                    m.name,
-                    m.code,
-                    mc.name as category,
-                    u.code as uom,
-                    m.current_stock AS quantity_on_hand,
-                    m.reserved_stock AS quantity_reserved,
-                    m.current_stock - m.reserved_stock AS available,
-                    m.reorder_level,
-                    CASE WHEN m.reorder_level IS NULL THEN false
-                         ELSE m.current_stock - m.reserved_stock <= m.reorder_level END AS is_low_stock
-                FROM materials m
-                LEFT JOIN material_categories mc ON mc.id = m.category_id
-                    AND mc.tenant_id = m.tenant_id AND NOT mc.is_deleted
-                LEFT JOIN units_of_measure u ON u.id = m.base_unit_id
-                    AND u.tenant_id = m.tenant_id AND NOT u.is_deleted
-                WHERE m.tenant_id = :tenant_id AND m.is_deleted = false
-                ORDER BY m.name
-                """
-            ),
+            text(INVENTORY_STOCK_SELECT + " ORDER BY m.name"),
             {"tenant_id": tenant_id},
         )
         return [dict(row._mapping) for row in result]
+
+    async def inventory_reorder_page(
+        self, tenant_id: uuid.UUID, *, limit: int, offset: int,
+    ) -> tuple[int, list[dict]]:
+        """Read the inventory report's low-stock subset after inventory read authorization."""
+        result = await self.session.execute(
+            text(f"""
+                WITH stock AS ({INVENTORY_STOCK_SELECT}),
+                low AS (SELECT id, name, code, uom, available, reorder_level FROM stock WHERE is_low_stock),
+                page AS (SELECT * FROM low ORDER BY name, code, id LIMIT :limit OFFSET :offset),
+                counts AS (SELECT COUNT(*) AS total FROM low)
+                SELECT counts.total, page.* FROM counts LEFT JOIN page ON true
+                ORDER BY page.name, page.code, page.id
+            """).bindparams(bindparam("tenant_id", type_=Uuid())),
+            {"tenant_id": tenant_id, "limit": limit, "offset": offset},
+        )
+        rows = result.mappings().all()
+        return int(rows[0]["total"]), [dict(row) for row in rows if row["id"] is not None]
 
     async def inventory_turnover(self, tenant_id: uuid.UUID, role: str) -> List[Dict]:
         self._check_access(role, "inventory")

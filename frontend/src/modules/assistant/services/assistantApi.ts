@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios"
 import { apiClient } from "@/services/api-client"
 import type {
   AssistantAdmin,
@@ -20,10 +21,17 @@ export const assistantApi = {
   },
 
   async transcribe(audio: Blob, language: VoiceLanguage, signal: AbortSignal): Promise<string> {
-    const { data } = await apiClient.post<{ transcript: string }>(`${base}/voice/transcribe`, audio, {
-      params: { language }, headers: { "Content-Type": audio.type }, signal, timeout: 15000,
-    })
-    return data.transcript
+    try {
+      const { data } = await apiClient.post<{ transcript: string }>(`${base}/voice/transcribe`, audio, {
+        params: { language }, headers: { "Content-Type": audio.type }, signal, timeout: 15000,
+      })
+      return data.transcript
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 429) {
+        throw new Error("Too many voice recordings in a short time. Wait a minute or type your command.")
+      }
+      throw error
+    }
   },
 
   async command(text: string, context: CommandContext): Promise<AssistantResponse> {
@@ -35,26 +43,6 @@ export const assistantApi = {
     const response = await apiClient.post<AssistantResponse>(`${base}/clarifications/${id}`, {
       action_id: actionId,
       remember,
-    })
-    return response.data
-  },
-
-  /**
-   * NEW: Dynamic database query endpoint
-   * Handles queries like "kitne BOMs hai?"
-   */
-  async dynamicQuery(intent: string, entity: string, filters: Record<string, any> = {}): Promise<{
-    intent: string
-    entity: string
-    count?: number
-    results: any[]
-    total_available?: number
-  }> {
-    const response = await apiClient.post(`${base}/query`, {
-      intent,
-      entity,
-      filters,
-      limit: 100,
     })
     return response.data
   },

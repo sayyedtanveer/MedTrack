@@ -16,7 +16,7 @@ import { SmartAssistant } from "@/modules/assistant/components/SmartAssistant"
 import { cn } from "@/lib/utils"
 
 export default function DefaultLayout() {
-  const { user } = useAuth()
+  const { user, tenant_id } = useAuth()
   const role = user?.role?.toLowerCase()
   const { isSidebarOpen } = useUIStore()
   const [scannerOpen, setScannerOpen] = useState(false)
@@ -52,7 +52,7 @@ export default function DefaultLayout() {
       <OfflineIndicator />
       <BottomNavigation />
       <InstallPrompt />
-      {user && role !== "client" && role !== "supplier" && <SmartAssistant key={`${user.id}:${role}`} />}
+      {user && role !== "client" && role !== "supplier" && <SmartAssistant key={`${tenant_id}:${user.id}:${role}`} />}
       
       {/* Floating Action Button - Barcode Scanner */}
       <FloatingActionButton

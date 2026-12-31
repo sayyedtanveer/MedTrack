@@ -157,7 +157,10 @@ async function describeBom(bom: BOM, requestedProduct?: Product): Promise<BomAns
     const currency = cost.currency_code || cost.currency_symbol || ""
     const money = (value: number): string => `${decimal.format(value)} ${currency}`.trim()
     lines.push(
-      `Standard cost per unit: ${money(cost.total_cost)}. Materials: ${money(cost.material_cost)} · Operations: ${money(cost.operation_cost)} · Making: ${money(cost.making_cost ?? 0)}.`,
+      `Standard cost per unit: ${money(cost.total_cost)}`,
+      `Materials: ${money(cost.material_cost)}`,
+      `Operations: ${money(cost.operation_cost)}`,
+      `Making: ${money(cost.making_cost ?? 0)}`,
     )
   } else if (cost) {
     lines.push("Standard cost is incomplete.")
