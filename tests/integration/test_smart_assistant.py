@@ -22,9 +22,12 @@ from backend.app.infrastructure.persistence.models.rbac_models import TenantRole
 from backend.app.infrastructure.persistence.models.sales_models import ClientModel, SalesOrderLineModel, SalesOrderModel
 from backend.app.infrastructure.persistence.models.supplier_model import SupplierModel
 from backend.app.infrastructure.persistence.models.tenant_model import TenantModel
+from backend.app.infrastructure.persistence.models.unit_of_measure_model import UnitOfMeasureModel
+from backend.app.infrastructure.persistence.repositories.assistant_repository import AssistantRepository
 from backend.app.interfaces.api.form_validation import validate_form
 from backend.app.interfaces.api.v1.dependencies.auth import get_current_user_payload
 from backend.app.interfaces.api.v1.routes.assistant import router
+from backend.app.interfaces.api.v1.routes.assistant_dynamic import router as query_router
 from backend.app.interfaces.api.v1.routes import assistant as assistant_routes
 from backend.app.interfaces.api.v1.routes.supply_chain import router as supply_chain_router
 
@@ -54,6 +57,7 @@ async def assistant_app(
         app = FastAPI()
         app.state.container = SimpleNamespace(session_factory=factory)
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(validate_form)])
+        app.include_router(query_router, prefix="/api/v1", dependencies=[Depends(validate_form)])
         app.include_router(supply_chain_router, prefix="/api/v1", dependencies=[Depends(validate_form)])
         app.dependency_overrides[get_current_user_payload] = payload
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://assistant.test/api/v1/assistant") as client:
@@ -119,9 +123,58 @@ async def test_natural_commands_work_without_tenant_setup_and_respect_permission
             blocked = await client.post("commands", json={"text": text})
             assert blocked.json()["kind"] == "unavailable"
         help_response = await client.post("commands", json={"text": "MedTrack help"})
-        assert set(help_response.json()["search_scopes"]) == {"search", "inventory", "products", "workflow_help"}
+        assert set(help_response.json()["search_scopes"]) == {
+            "search", "inventory", "products", "workflow_help", "inventory_summary", "count_inventory", "inventory_low_stock",
+        }
         available = await client.post("commands", json={"text": "मुझे Brass Rod का स्टॉक बताइए"})
         assert available.json()["action"]["id"] == "inventory"
+
+
+@pytest.mark.integration
+async def test_assistant_low_stock_returns_tenant_count_names_and_next_page(tmp_path: Path) -> None:
+    tenant, other = uuid4(), uuid4()
+    claims = {"tid": str(tenant), "sub": str(uuid4()), "role": "storekeeper"}
+    async with assistant_app(tmp_path / "low-stock.sqlite", claims, initialize=True) as (client, factory):
+        async with factory() as session:
+            connection = await session.connection()
+            tables = [MaterialCategoryModel.__table__, UnitOfMeasureModel.__table__, MaterialModel.__table__]
+            await connection.run_sync(lambda conn: Base.metadata.create_all(conn, tables=tables))
+            session.add_all([
+                MaterialModel(tenant_id=tenant, name=f"Low material {index:02}", code=f"LOW-{index:02}",
+                              current_stock=8, reserved_stock=3, reorder_level=5)
+                for index in range(12)
+            ])
+            session.add_all([
+                MaterialModel(tenant_id=tenant, name="Above reorder", code="HIGH-01", current_stock=20, reorder_level=5),
+                MaterialModel(tenant_id=tenant, name="No threshold", code="NO-THRESHOLD", current_stock=0),
+                MaterialModel(tenant_id=tenant, name="Deleted alert", code="DELETED", current_stock=0, reorder_level=5, is_deleted=True),
+                MaterialModel(tenant_id=other, name="Other tenant private stock", code="PRIVATE", current_stock=0, reorder_level=5),
+            ])
+            repository = AssistantRepository(session, tenant, UUID(claims["sub"]))
+            await repository.save("pattern", str(claims["sub"]), "low stock name low stock count", {
+                "action_id": "reports", "query": "",
+            })
+            await session.commit()
+
+        first = (await client.post("commands", json={"text": "low stock name low stock count"})).json()
+        assert first["kind"] == "answer" and first["action"]["id"] == "inventory_low_stock"
+        assert "Low-stock items: 12" in first["answer"]
+        assert "Low material 00 (LOW-00) — Available 5 · Reorder level 5" in first["answer"]
+        assert "Showing 1–10 of 12 items" in first["answer"]
+        assert not any(name in first["answer"] for name in ("PRIVATE", "DELETED", "HIGH-01", "NO-THRESHOLD", "LOW-11"))
+        next_page = (await client.post("commands", json={
+            "text": "show more low stock items", "previous_action": "inventory_low_stock", "previous_query": first["query"],
+        })).json()
+        assert "Showing 11–12 of 12 items" in next_page["answer"]
+        assert "LOW-11" in next_page["answer"] and "LOW-00" not in next_page["answer"]
+        filtered = (await client.post("commands", json={"text": "low stock in warehouse East"})).json()
+        assert "filters are unavailable" in filtered["answer"] and "Low-stock items: 12" not in filtered["answer"]
+        claims["tid"] = str(other)
+        isolated = (await client.post("commands", json={"text": "low stock kitne hain aur naam dikhao"})).json()
+        assert "Low-stock items: 1\n" in isolated["answer"] and "LOW-00" not in isolated["answer"]
+        claims["role"] = "accountant"
+        denied = (await client.post("commands", json={"text": "low stock count"})).json()
+        assert denied["kind"] == "unavailable"
 
 
 @pytest.mark.integration
@@ -184,10 +237,13 @@ async def test_sales_questions_follow_each_tenants_live_catalog(tmp_path: Path) 
             assert data["kind"] == "answer", data
             return data["answer"]
 
-        footwear = await client.post("commands", json={"text": "What is my footware sale?"})
+        typo = await client.post("commands", json={"text": "What is my footware sale?"})
+        assert "Did you mean “Footwear”?" in answer_of(typo)
+        assert "1,250.00" not in answer_of(typo)
+        footwear = await client.post("commands", json={"text": "What is my footwear sale?"})
         assert "Footwear (category): 1,250.00 INR across 1 order" in answer_of(footwear)
         followup = await client.post("commands", json={
-            "text": "what about this month", "previous_action": "sales_summary", "previous_query": "footware",
+            "text": "what about this month", "previous_action": "sales_summary", "previous_query": "footwear",
         })
         assert "1,250.00 INR" in answer_of(followup)
         assert "All recorded dates" not in followup.json()["answer"]
@@ -241,6 +297,9 @@ async def test_clarification_is_persisted_across_app_restart_and_rechecks_rbac(t
         assert after_restart.json()["learned"] is True
         variation = (await client.post("commands", json={"text": "Could you set up the amber paperwork for me?"})).json()
         assert variation["action"]["id"] == "create_purchase" and variation["learned"]
+        related = (await client.post("commands", json={"text": "amber paperwork bundle"})).json()
+        assert related["kind"] == "clarify"
+        assert related["choices"][0]["id"] == "create_purchase"
 
         invalid_purchase = await client.post(
             "http://assistant.test/api/v1/purchase-orders",
@@ -357,7 +416,17 @@ async def test_assistant_purchase_search_uses_authorized_erp_records(tmp_path: P
         assert results.status_code == 200
         assert [item["po_number"] for item in results.json()["items"]] == ["PO-OLD"]
 
+        count = (await client.post("commands", json={"text": "purchase orders kitne hain?"})).json()
+        assert count["kind"] == "answer"
+        assert count["answer"] == "Total purchase orders: 1 (excluding deleted records)."
+        query = {"intent": "list", "entity": "purchase_orders"}
+        listed = (await client.post("query", json=query)).json()
+        assert listed["total_available"] == 1
+        assert [row["name"] for row in listed["results"]] == ["PO-OLD"]
+
         claims["role"] = "accountant"
         prohibited = await client.post("commands", json={"text": 'purchase orders for "Aurora Metals"'})
         assert prohibited.json()["kind"] == "unavailable"
+        assert (await client.post("query", json=query)).status_code == 403
+        assert (await client.post("commands", json={"text": "count purchase orders"})).json()["kind"] == "unavailable"
         assert (await client.get(endpoint, params={"search": command["query"]})).status_code == 403

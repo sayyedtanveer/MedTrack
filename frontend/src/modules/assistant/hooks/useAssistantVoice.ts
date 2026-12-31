@@ -29,7 +29,7 @@ const recognitionErrors: Record<string, string> = {
   "audio-capture": "The browser could not access a microphone.",
   "language-not-supported": "Voice input is unavailable for the selected language.",
   "network": "The browser could not reach its speech recognition service.",
-  "no-speech": "No speech was detected. Try again when you are ready to speak.",
+  "no-speech": "The browser heard no speech. Check the microphone input and speak after Listening appears.",
   "not-allowed": "Microphone permission was denied.",
   "service-not-allowed": "This browser does not allow its speech recognition service here.",
 }
@@ -38,6 +38,7 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
   const current = useRef<Recognition | null>(null)
   const recording = useRef<Recording | null>(null)
   const announcement = useRef<SpeechSynthesisUtterance | null>(null)
+  const playbackTimer = useRef<number | undefined>(undefined)
   const [listening, setListening] = useState(false)
   const [captureStatus, setCaptureStatus] = useState<"starting" | "recording" | "transcribing" | null>(null)
   const [voiceLanguages, setVoiceLanguages] = useState<VoiceLanguage[] | null>(null)
@@ -46,6 +47,10 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
   const [playbackStatus, setPlaybackStatus] = useState("")
   const [playbackError, setPlaybackError] = useState("")
   const [language, setLanguage] = useState<VoiceLanguage>("en-IN")
+  const [microphoneId, setMicrophoneId] = useState("")
+  const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([])
+  const [inputLabel, setInputLabel] = useState("")
+  const [inputDetected, setInputDetected] = useState(false)
   const browser = window as Window & {
     SpeechRecognition?: RecognitionConstructor
     webkitSpeechRecognition?: RecognitionConstructor
@@ -60,6 +65,7 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
     recording.current = null
     window.clearTimeout(session?.timeout)
     session?.controller.abort()
+    window.clearTimeout(playbackTimer.current)
     if (announcement.current) window.speechSynthesis?.cancel()
   }, [])
 
@@ -77,6 +83,7 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
   function stopPlayback(): void {
     const utterance = announcement.current
     announcement.current = null
+    window.clearTimeout(playbackTimer.current)
     if (utterance && canSpeak) browser.speechSynthesis.cancel()
     setPlaybackStatus("")
     setPlaybackError("")
@@ -112,10 +119,10 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
     setCaptureStatus("transcribing")
     try {
       const audio = await capture.finish()
-      const text = audio.size ? await assistantApi.transcribe(audio, session.language, session.controller.signal) : ""
+      const text = await assistantApi.transcribe(audio, session.language, session.controller.signal)
       if (recording.current !== session) return
       if (text) onText(text.slice(0, 320))
-      else setVoiceError("No speech was detected. Try again when you are ready to speak.")
+      else setVoiceError("The microphone captured sound but no words were recognized. Check the voice language and try speaking closer to the mic.")
     } catch (error) {
       if (recording.current === session) {
         setVoiceError(extractErrorMessage(error, "MedTrack could not transcribe the recording."))
@@ -131,6 +138,8 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
   async function startRecording(): Promise<void> {
     const session: Recording = { controller: new AbortController(), language }
     recording.current = session
+    setInputLabel("")
+    setInputDetected(false)
     setCaptureStatus("starting")
     session.timeout = window.setTimeout(() => {
       if (recording.current !== session) return
@@ -138,11 +147,19 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
       setVoiceError("The microphone did not open. Check browser permission and retry.")
     }, 25_000)
     try {
-      session.capture = await startVoiceCapture(session.controller.signal)
+      session.capture = await startVoiceCapture(session.controller.signal, microphoneId, () => {
+        if (recording.current === session) setInputDetected(true)
+      })
       if (recording.current !== session) return
+      setInputLabel(session.capture.inputLabel ?? "")
       window.clearTimeout(session.timeout)
       setCaptureStatus("recording")
       session.timeout = window.setTimeout(() => void finishRecording(session), RECORDING_MS)
+      if (navigator.mediaDevices?.enumerateDevices) {
+        void navigator.mediaDevices.enumerateDevices().then(devices => {
+          if (recording.current === session) setMicrophones(devices.filter(device => device.kind === "audioinput" && device.deviceId))
+        }).catch(() => undefined)
+      }
     } catch (error) {
       if (recording.current !== session) return
       recording.current = null
@@ -150,6 +167,7 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
       setCaptureStatus(null)
       const cause = error instanceof DOMException ? error.name : ""
       setVoiceError(cause === "NotAllowedError" ? "Microphone permission was denied."
+        : cause === "OverconstrainedError" ? "The selected microphone is unavailable. Select the default or another microphone."
         : cause === "NotFoundError" || cause === "NotReadableError" ? "The browser could not access a microphone."
         : "Voice recording could not start. Try the microphone again or type your command.")
     }
@@ -173,11 +191,11 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
     }
     if (!Recognition) return
     const recognition = new Recognition()
-    // Use hi-IN for better Hindi/Hinglish recognition
-    recognition.lang = "hi-IN"
+    recognition.lang = language
     recognition.continuous = false
     recognition.interimResults = false
     recognition.onresult = ({ results }) => {
+      if (current.current !== recognition) return
       const transcript = results[0]?.[0]?.transcript
       if (transcript) onText(transcript.slice(0, 320))
     }
@@ -200,36 +218,79 @@ export function useAssistantVoice(onText: (text: string) => void, panelOpen: boo
     }
   }
 
-  function speak(text: string): void {
-    // Always speak (not dependent on readReplies for greeting)
-    if (!canSpeak) return
+  function speak(text: string, requested = false): void {
+    if (!canSpeak || (!requested && !readReplies)) return
+    const segments = text.replace(/\s+/g, " ").trim().match(/.{1,160}(?= |$)|\S{1,160}/g)
+    if (!segments?.length) return
     stopPlayback()
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = /[\u0900-\u097f]/.test(text) ? "hi-IN" : "en-IN"
-    announcement.current = utterance
-    utterance.onstart = () => {
-      if (announcement.current === utterance) setPlaybackStatus("Reading reply aloud…")
+    const parts = segments.map(part => part.trim())
+    const synthesis = browser.speechSynthesis
+    const voices = synthesis.getVoices?.() ?? []
+
+    function readPart(index: number): void {
+      const part = parts[index]
+      const utterance = new SpeechSynthesisUtterance(part)
+      utterance.lang = /[\u0900-\u097f]/.test(part) ? "hi-IN" : "en-IN"
+      const language = utterance.lang.toLowerCase()
+      const matches = voices.filter(voice => voice.lang.toLowerCase().split("-")[0] === language.split("-")[0])
+      const preferredVoice = matches.find(voice => voice.localService && voice.lang.toLowerCase() === language)
+        ?? matches.find(voice => voice.localService)
+        ?? matches.find(voice => voice.lang.toLowerCase() === language)
+        ?? matches[0]
+      if (preferredVoice) utterance.voice = preferredVoice
+      announcement.current = utterance
+      const fail = (message: string) => {
+        if (announcement.current !== utterance) return
+        stopPlayback()
+        setPlaybackError(message)
+      }
+      utterance.onstart = () => {
+        if (announcement.current !== utterance) return
+        window.clearTimeout(playbackTimer.current)
+        playbackTimer.current = window.setTimeout(() => {
+          fail("Playback stopped before the reply finished. Tap Play reply to retry.")
+        }, 30_000)
+        setPlaybackStatus("Reading reply aloud…")
+      }
+      utterance.onend = () => {
+        if (announcement.current !== utterance) return
+        window.clearTimeout(playbackTimer.current)
+        if (index + 1 < parts.length) readPart(index + 1)
+        else {
+          announcement.current = null
+          setPlaybackStatus("Finished reading reply.")
+        }
+      }
+      utterance.onerror = event => {
+        fail(event.error === "language-unavailable" || event.error === "voice-unavailable"
+          ? "A voice for this language is unavailable on this device."
+          : "The browser could not read this reply. Tap Play reply to try again.")
+      }
+      playbackTimer.current = window.setTimeout(() => {
+        fail("Playback did not start. Tap Play reply to try again.")
+      }, 8000)
+      try {
+        if (synthesis.paused) synthesis.resume()
+        synthesis.speak(utterance)
+      } catch {
+        fail("The browser could not read this reply. Tap Play reply to try again.")
+      }
     }
-    utterance.onend = () => {
-      if (announcement.current !== utterance) return
-      announcement.current = null
-      setPlaybackStatus("Finished reading reply.")
-    }
-    utterance.onerror = () => {
-      if (announcement.current !== utterance) return
-      announcement.current = null
-      setPlaybackStatus("")
-      setPlaybackError("The browser could not play the voice reply.")
-    }
-    browser.speechSynthesis.speak(utterance)
+
+    setPlaybackStatus("Starting playback…")
+    readPart(0)
   }
 
   return {
     canRecognize: Boolean(Recognition) || localVoice, canSpeak, voiceError, playbackStatus, playbackError,
+    microphones: localVoice ? microphones : [], microphoneId, setMicrophoneId,
     listening: listening || captureStatus === "recording",
     voicePending: voiceLanguages === null || captureStatus === "transcribing",
     openingMicrophone: captureStatus === "starting",
-    captureStatus: captureStatus === "recording" ? "Listening… tap the microphone again when you finish."
+    captureStatus: captureStatus === "recording" ? [
+      inputDetected ? "Mic input detected. Tap the microphone again when you finish." : "Listening… speak now.",
+      inputLabel && `Input: ${inputLabel}`,
+    ].filter(Boolean).join(" ")
       : captureStatus === "transcribing" ? "Transcribing your command…"
       : captureStatus === "starting" ? "Opening microphone… Allow access if your browser asks." : "",
     language, setLanguage, readReplies, changeReadReplies, toggleListening, speak, stopVoice,

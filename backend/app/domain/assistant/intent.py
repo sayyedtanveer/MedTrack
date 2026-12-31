@@ -31,6 +31,9 @@ class IntentClassifier:
     def __init__(self, samples: Iterable[tuple[str, str]]) -> None:
         self.features: dict[str, Counter[str]] = defaultdict(Counter)
         self.vocabulary: set[str] = set()
+        self.add_samples(samples)
+
+    def add_samples(self, samples: Iterable[tuple[str, str]]) -> None:
         for phrase, action in samples:
             features = _features(phrase)
             self.features[action].update(features)

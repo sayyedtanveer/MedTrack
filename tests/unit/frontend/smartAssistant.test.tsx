@@ -85,6 +85,55 @@ describe("SmartAssistant", () => {
     )
   })
 
+  it("sends the full Hinglish prompt to the server and shows calculated report metrics", async () => {
+    const command = vi.spyOn(assistantApi, "command").mockResolvedValue({
+      ...reply, kind: "action", choices: [],
+      action: { id: "production_summary", label: "Production summary", kind: "report" },
+    })
+    const get = vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: { by_status: [{ status: "COMPLETED", count: 7 }], cycle_time_hours: 14 },
+    })
+    render(<MemoryRouter><SmartAssistant /></MemoryRouter>)
+    fireEvent.click(screen.getByRole("button", { name: "Open MedTrack Assistant" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Assistant command" }), {
+      target: { value: "mujhe production report dikhao" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send command" }))
+    const report = await screen.findByRole("article", { name: "Assistant reply" })
+    expect(report).toHaveTextContent(/Work orders:\s*7/)
+    expect(report).toHaveTextContent(/Average cycle time:\s*14/)
+    expect(command).toHaveBeenCalledWith("mujhe production report dikhao", {})
+    expect(get).toHaveBeenCalledWith("/reports/production/summary")
+    expect(screen.getByRole("link", { name: "Open in MedTrack" })).toHaveAttribute(
+      "href", "/reports?module=production&report=production-summary",
+    )
+  })
+
+  it("shows low-stock names and counts in chat and requests the next page there", async () => {
+    const stock = { id: "inventory_low_stock", label: "Show low-stock items", kind: "report" } as const
+    const command = vi.spyOn(assistantApi, "command").mockResolvedValueOnce({
+      ...reply, kind: "answer", choices: [], action: stock, query: "0",
+      answer: "Low-stock items: 12\n• Brass Rod (MAT-204) — Available 5 EA · Reorder level 8 EA",
+    }).mockResolvedValueOnce({
+      ...reply, kind: "answer", choices: [], action: stock, query: "end",
+      answer: "Low-stock items: 12\n• Steel Bolt (MAT-206) — Available 1 EA · Reorder level 5 EA",
+    })
+    render(<MemoryRouter><SmartAssistant /></MemoryRouter>)
+    fireEvent.click(screen.getByRole("button", { name: "Open MedTrack Assistant" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Assistant command" }), {
+      target: { value: "low stock names and count" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send command" }))
+    const first = await screen.findByRole("article", { name: "Assistant reply" })
+    expect(first).toHaveTextContent(/Low-stock items:\s*12/)
+    expect(first).toHaveTextContent("Brass Rod (MAT-204)")
+    fireEvent.click(screen.getByRole("button", { name: "Show more low-stock items" }))
+    expect(await screen.findByText(/Steel Bolt/)).toBeInTheDocument()
+    expect(command).toHaveBeenLastCalledWith("show more", {
+      previous_action: "inventory_low_stock", previous_query: "0",
+    })
+  })
+
   it("shows actual progress and the next step for the open work order", async () => {
     const orderId = "abe40c2a-e6c4-4b03-918d-4a3edd72cb81"
     const path = `/work-orders/${orderId}`
@@ -110,7 +159,8 @@ describe("SmartAssistant", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Assistant command" }), { target: { value: phrase } })
     fireEvent.click(screen.getByRole("button", { name: "Send command" }))
 
-    expect(await screen.findByText(/Produced 0 of 12 planned/)).toHaveTextContent(/Release Work Order WO-204/)
+    expect(await screen.findByText(/Produced 0 of 12 planned/)).toBeInTheDocument()
+    expect(screen.getByRole("article", { name: "Assistant reply" })).toHaveTextContent(/Release Work Order WO-204/)
     expect(command).toHaveBeenCalledWith(phrase, { current_work_order_id: orderId })
     expect(get).toHaveBeenCalledWith(`${path}/progress`)
     expect(screen.getByRole("link", { name: /Open WO-204/ })).toHaveAttribute("href", path)
@@ -160,7 +210,7 @@ describe("SmartAssistant", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Assistant command" }), { target: { value: phrase } })
     fireEvent.click(screen.getByRole("button", { name: "Send command" }))
 
-    const answer = await screen.findByText(/Standard cost per unit/)
+    const answer = await screen.findByRole("article", { name: "Assistant reply" })
     expect(answer).toHaveTextContent("BOM 2 · Active")
     expect(answer).toHaveTextContent("19.00 INR")
     expect(answer).toHaveTextContent("MAT-104 · Brass rod · 2 EA · 8.00 INR/EA · 16.00 INR contribution")
@@ -187,7 +237,7 @@ describe("SmartAssistant", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Assistant command" }), { target: { value: phrase } })
     fireEvent.click(screen.getByRole("button", { name: "Send command" }))
 
-    const answer = await screen.findByText(/Standard cost is incomplete/)
+    const answer = await screen.findByRole("article", { name: "Assistant reply" })
     expect(answer).toHaveTextContent("Brass valve (VALVE-24) · BOM 1 · Active")
     expect(answer).toHaveTextContent("Approved standard cost is missing")
     expect(answer).toHaveTextContent("Brass rod · 2")
@@ -243,6 +293,35 @@ describe("SmartAssistant", () => {
 
     expect(await screen.findByText("सामग्री सूची")).toBeInTheDocument()
     expect(speak).toHaveBeenCalledWith(expect.objectContaining({ text: "सामग्री सूची", lang: "hi-IN" }))
+    expect(screen.getByText("Finished reading reply.")).toBeInTheDocument()
+  })
+
+  it("plays a long reply in short sections when Play reply is tapped", async () => {
+    const text = "The standard cost is sixteen rupees per unit. ".repeat(12).trim()
+    class BrowserUtterance {
+      onstart?: () => void
+      onend?: () => void
+      constructor(public text: string) {}
+    }
+    const speak = vi.fn((utterance: BrowserUtterance) => {
+      utterance.onstart?.()
+      utterance.onend?.()
+    })
+    vi.stubGlobal("SpeechSynthesisUtterance", BrowserUtterance)
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() })
+    vi.spyOn(assistantApi, "command").mockResolvedValue({ ...reply, kind: "answer", answer: text })
+    render(<MemoryRouter><SmartAssistant /></MemoryRouter>)
+    fireEvent.click(screen.getByRole("button", { name: "Open MedTrack Assistant" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Assistant command" }), { target: { value: "BOM cost" } })
+    fireEvent.click(screen.getByRole("button", { name: "Send command" }))
+
+    const play = await screen.findByRole("button", { name: "Play reply" })
+    expect(speak).not.toHaveBeenCalled()
+    fireEvent.click(play)
+    const sections = speak.mock.calls.map(([utterance]) => utterance.text)
+    expect(sections.length).toBeGreaterThan(1)
+    expect(sections.every(section => section.length <= 160)).toBe(true)
+    expect(sections.join(" ")).toBe(text)
     expect(screen.getByText("Finished reading reply.")).toBeInTheDocument()
   })
 
@@ -304,6 +383,31 @@ describe("SmartAssistant", () => {
     fireEvent.change(input, { target: { value: "show sales orders SO-123" } })
     fireEvent.click(screen.getByRole("button", { name: "Send command" }))
     await waitFor(() => expect(command).toHaveBeenCalledWith("show sales orders SO-123", {}))
+  })
+
+  it("rejects short or silent recordings and prepares a quiet signal for transcription", async () => {
+    expect(() => voiceCapture.prepareVoiceRecording(new Float32Array(320), 16_000)).toThrow("too short")
+    expect(() => voiceCapture.prepareVoiceRecording(new Float32Array(16_000), 16_000)).toThrow("almost no sound")
+    const quiet = Float32Array.from({ length: 48_000 }, (_, index) => Math.sin(index / 20) * 0.01)
+    const audio = voiceCapture.prepareVoiceRecording(quiet, 48_000)
+    expect(audio.type).toBe("audio/pcm")
+    expect(audio.size).toBe(32_000)
+  })
+
+  it("shows the selected microphone and explains an empty transcription", async () => {
+    vi.spyOn(assistantApi, "voiceLanguages").mockResolvedValue(["en-IN"])
+    vi.spyOn(voiceCapture, "supportsVoiceCapture").mockReturnValue(true)
+    vi.spyOn(voiceCapture, "startVoiceCapture").mockResolvedValue({
+      finish: async () => new Blob([new Uint8Array([1, 2])], { type: "audio/pcm" }),
+      inputLabel: "Staging headset",
+    })
+    vi.spyOn(assistantApi, "transcribe").mockResolvedValue("")
+    render(<MemoryRouter><SmartAssistant /></MemoryRouter>)
+    fireEvent.click(screen.getByRole("button", { name: "Open MedTrack Assistant" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Start voice input" }))
+    expect(await screen.findByText(/Input: Staging headset/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Stop listening" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("captured sound but no words were recognized")
   })
 
   it("saves a synonym, approves an unfamiliar command, and displays the trained model", async () => {

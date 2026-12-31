@@ -8,7 +8,40 @@ import { supplyChainApi } from "@/services/supply-chain.service"
 import workOrderService from "@/services/work-order.service"
 import { designLibraryApi } from "@/modules/work-orders/services/designLibrary"
 import { dieApi } from "@/modules/work-orders/services/dies"
+import { reportHref, reportModules } from "@/modules/reports/utils/reportCatalog"
+import { buildReportView, formatReportValue } from "@/modules/reports/utils/reportView"
+import { apiClient } from "@/services/api-client"
 import type { SearchResult } from "../types/assistantTypes"
+
+export async function readAssistantReport(actionId: string): Promise<{
+  text: string
+  destination?: string
+  details?: { label: string; lines: string[] }[]
+}> {
+  const reportId = actionId.replace(/^report_/, "").replace(/_/g, "-")
+  for (const module of reportModules) {
+    const report = module.reports.find(item => item.id === reportId)
+    if (!report?.path) continue
+    const { data } = await apiClient.get<unknown>(`/reports${report.path}`)
+    const view = buildReportView(report.id, data)
+    const destination = reportHref(module.id, report.id)
+    if (!view) return { text: `MedTrack could not read the ${report.title} response.`, destination }
+    if (view.empty) return { text: `${report.title}\n${report.scope}\nNo records were returned.`, destination }
+    const metrics = view.metrics.map(metric => {
+      const value = formatReportValue(metric.value, metric.kind)
+      return `${metric.label}: ${value}${metric.detail ? ` (${metric.detail})` : ""}`
+    })
+    const details = view.tables.filter(table => table.rows.length).map(table => ({
+      label: `${table.title}${table.rows.length > 5 ? ` (first 5 of ${table.rows.length})` : ""}`,
+      lines: table.rows.slice(0, 5).map(row => table.columns.map(column =>
+        `${column.label}: ${formatReportValue(row[column.key], column.kind)}`,
+      ).join(" · ")),
+    }))
+    const scope = report.scope === "Selected date range" ? "Default reporting period" : report.scope
+    return { text: [report.title, scope, ...metrics, view.note].filter(Boolean).join("\n"), destination, details }
+  }
+  return { text: "That report is unavailable in the assistant." }
+}
 
 interface Destination {
   href: string

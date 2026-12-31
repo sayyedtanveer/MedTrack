@@ -27,8 +27,9 @@ def get_user_id(request: Request) -> str:
     endpoints by IP.
     """
     user = getattr(request.state, "user", None)
-    if user and hasattr(user, "id"):
-        return str(user.id)
+    user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
+    if user_id:
+        return str(user_id)
     return get_remote_address(request)
 
 
