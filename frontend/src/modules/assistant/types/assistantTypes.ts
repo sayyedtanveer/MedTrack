@@ -13,6 +13,7 @@ export interface CommandContext {
   current_work_order_id?: string
   catalog_context?: boolean
   previous_bom_version?: string
+  structured_context?: Record<string, unknown>
 }
 
 export interface AssistantResponse {
@@ -27,6 +28,13 @@ export interface AssistantResponse {
   model_version: string | null
   learned: boolean
   learning_available: boolean
+  results?: SearchResult[]
+  navigation_href?: string | null
+  total_count?: number | null
+  query_spec?: Record<string, unknown> | null
+  structured_context?: Record<string, unknown> | null
+  diagnostics?: Record<string, unknown> | null
+  suggested_followups?: string[]
 }
 
 export interface SearchResult {
@@ -63,4 +71,26 @@ export interface AssistantAdmin {
     created_at: string
   }[]
   models: ModelVersion[]
+  diagnostics_summary?: {
+    total_queries: number
+    recognized_rate: number
+    p50_ms: number
+    p95_ms: number
+    avg_ms: number
+    by_status: Record<string, number>
+    by_entity: Record<string, number>
+  } | null
+  recent_diagnostics?: {
+    timestamp: string
+    question: string
+    normalized_text: string
+    entity: string | null
+    operation: string | null
+    metric: string | null
+    confidence: number
+    adapter: string
+    duration_ms: number
+    result_status: string
+    error_class?: string | null
+  }[]
 }

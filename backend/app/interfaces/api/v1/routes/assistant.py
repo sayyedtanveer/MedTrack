@@ -2,6 +2,7 @@ from dataclasses import asdict
 from datetime import date
 import json
 import re
+import time
 from typing import Annotated, AsyncIterator
 from uuid import UUID
 
@@ -9,12 +10,19 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.exc import DBAPIError
 from starlette.concurrency import run_in_threadpool
 
+from backend.app.application.assistant.diagnostics import DIAGNOSTICS, QueryDiagnosticEvent, now_iso
+from backend.app.application.assistant.query_executor import execute_query_spec
+from backend.app.application.assistant.query_planner import plan_query
 from backend.app.application.assistant.record_queries import RECORDS, assistant_records, pending_sales_orders
+from backend.app.application.assistant.response_builder import build_response_payload
 from backend.app.application.assistant.service import ALGORITHM, REPORT_PAGE_SIZE, TENANT_SCOPE, AssistantService
 from backend.app.application.finance.catalog_sales_report import catalog_sales_report
 from backend.app.application.finance.reporting_service import ReportingService
 from backend.app.application.rbac.service import get_effective_role_permissions, normalize_role_name
 from backend.app.domain.assistant.intent import normalize
+from backend.app.domain.assistant.language import parse_command, parse_metric_request
+from backend.app.domain.assistant.query_parser import parse_natural_query
+from backend.app.domain.assistant.query_spec import OperationType, QuerySpec
 from backend.app.domain.assistant.registry import REGISTRY, Action
 from backend.app.domain.shared.permissions import Permission
 from backend.app.domain.tenant.value_objects.role import Role
@@ -253,10 +261,130 @@ async def _low_stock_answer(repo: AssistantRepository, query: str) -> dict:
     return {"kind": "answer", "query": f"{offset}{separator}{encoded}" if end < total else "end", "answer": "\n".join(lines)}
 
 
+async def _try_composable_query(
+    body: AssistantCommandRequest,
+    repo: AssistantRepository,
+    role: str,
+    started_at: float,
+) -> dict | None:
+    prev_spec: QuerySpec | None = None
+    prev_record_id: str | None = None
+    if body.structured_context and isinstance(body.structured_context.get("query_spec"), dict):
+        try:
+            prev_spec = QuerySpec.from_dict(body.structured_context["query_spec"])
+            prev_record_id = body.structured_context.get("last_record_id")
+        except Exception:
+            prev_spec = None
+
+    spec = parse_natural_query(body.text, previous_spec=prev_spec)
+    if spec is None:
+        return None
+
+    # Keep simple legacy search/guide/navigate/unfiltered-count commands on their existing route
+    if (
+        not spec.is_followup
+        and spec.operation in {OperationType.LIST, OperationType.SEARCH, OperationType.COUNT}
+        and not spec.filters
+        and not spec.date_range
+        and not spec.metric
+        and not spec.group_by
+        and not spec.relationship
+    ):
+        legacy = parse_command(
+            body.text,
+            work_order_context=bool(body.current_work_order_id),
+            catalog_context=body.catalog_context,
+        )
+        if legacy and legacy.action_id and legacy.action_id in ACTION_PERMISSIONS:
+            # Only defer to legacy if it's NOT a "latest/oldest" query that legacy wrongly treated as search
+            if legacy.query.lower() not in {"latest", "oldest", "newest", "recent"}:
+                return None
+
+    permissions = await get_effective_role_permissions(repo.session, repo.tenant_id, role)
+    planned = plan_query(spec, permissions)
+    is_admin = permissions.allows(Permission.RBAC_WRITE.value) or permissions.allows(Permission.AUDIT_READ.value)
+
+    if not planned.authorized:
+        dur = round((time.perf_counter() - started_at) * 1000, 2)
+        diag = QueryDiagnosticEvent(
+            timestamp=now_iso(),
+            question=body.text,
+            normalized_text=normalize(body.text),
+            entity=spec.entity,
+            operation=spec.operation.value,
+            metric=spec.metric,
+            filters=[{"field": f.field, "operator": f.operator.value, "value": f.value} for f in spec.filters],
+            confidence=spec.confidence,
+            clarification_reason=planned.rejection_reason,
+            adapter="query_planner",
+            duration_ms=dur,
+            result_status="denied",
+            error_class="PermissionDenied" if planned.missing_permission else "ValidationError",
+        )
+        DIAGNOSTICS.record(diag)
+        if planned.missing_permission:
+            return {"kind": "unavailable", "diagnostics": diag.to_dict() if is_admin else None}
+        return {
+            "kind": "answer",
+            "answer": planned.rejection_reason or "That query combination is not supported.",
+            "diagnostics": diag.to_dict() if is_admin else None,
+        }
+
+    exec_result = await execute_query_spec(
+        repo.session, repo.tenant_id, planned, previous_record_id=prev_record_id,
+    )
+    payload = build_response_payload(spec, planned.meta, exec_result)
+    dur = round((time.perf_counter() - started_at) * 1000, 2)
+    status = "empty" if exec_result.total_count == 0 else "success"
+    diag = QueryDiagnosticEvent(
+        timestamp=now_iso(),
+        question=body.text,
+        normalized_text=normalize(body.text),
+        entity=spec.entity,
+        operation=spec.operation.value,
+        metric=spec.metric,
+        filters=[{"field": f.field, "operator": f.operator.value, "value": f.value} for f in spec.filters],
+        confidence=spec.confidence,
+        clarification_reason=None,
+        adapter=exec_result.adapter_name,
+        duration_ms=dur,
+        result_status=status,
+    )
+    DIAGNOSTICS.record(diag)
+    last_id = str(exec_result.rows[0]["id"]) if exec_result.rows and "id" in exec_result.rows[0] else None
+    return {
+        "kind": "answer",
+        "answer": payload["answer"],
+        "results": payload["results"],
+        "navigation_href": payload["navigation_href"],
+        "total_count": payload["total_count"],
+        "query_spec": spec.to_dict(),
+        "suggested_followups": payload.get("suggested_followups", []),
+        "structured_context": {
+            "query_spec": spec.to_dict(),
+            "last_record_id": last_id,
+        },
+        "diagnostics": diag.to_dict() if is_admin else None,
+    }
+
+
 @router.post("/commands", response_model=AssistantResponse)
-async def command(body: AssistantCommandRequest, repo: Repository, actions: Actions) -> dict:
+async def command(
+    body: AssistantCommandRequest,
+    repo: Repository,
+    actions: Actions,
+    role: Annotated[str, Depends(get_current_role)],
+) -> dict:
     if not actions:
         return {"kind": "unavailable"}
+    started_at = time.perf_counter()
+    # Keep explicit legacy metric requests (inventory_low_stock pagination, pending_sales_orders, sales_summary)
+    metric_req = parse_metric_request(body.text)
+    if metric_req is None and body.previous_action not in {"inventory_low_stock", "sales_summary"}:
+        composable = await _try_composable_query(body, repo, role, started_at)
+        if composable is not None:
+            return composable
+
     arguments = (
         body.text, body.previous_action, body.previous_query, body.awaiting_query,
         body.current_work_order_id, body.catalog_context, body.previous_bom_version,
@@ -271,7 +399,23 @@ async def command(body: AssistantCommandRequest, repo: Repository, actions: Acti
         await repo.session.rollback()
         result = await AssistantService(None, repo.user_id, actions).resolve(*arguments)
         result = {**result, "learning_available": False}
-    return await _assistant_answer(result, repo)
+    final = await _assistant_answer(result, repo)
+    dur = round((time.perf_counter() - started_at) * 1000, 2)
+    DIAGNOSTICS.record(QueryDiagnosticEvent(
+        timestamp=now_iso(),
+        question=body.text,
+        normalized_text=normalize(body.text),
+        entity=final.get("action", {}).get("id") if final.get("action") else None,
+        operation="LEGACY_ACTION",
+        metric=None,
+        filters=[],
+        confidence=1.0 if final.get("kind") in {"answer", "action"} else 0.0,
+        clarification_reason="Ambiguous or unrecognized" if final.get("kind") in {"clarify", "unrecognized"} else None,
+        adapter="legacy_assistant_service",
+        duration_ms=dur,
+        result_status=final.get("kind", "unknown"),
+    ))
+    return final
 
 
 @router.post("/clarifications/{clarification_id}", response_model=AssistantResponse)
@@ -321,6 +465,8 @@ async def administration(repo: Repository) -> dict:
         }
         for row in await repo.list("model", scope=TENANT_SCOPE)
     ]
+    result["diagnostics_summary"] = DIAGNOSTICS.summary()
+    result["recent_diagnostics"] = DIAGNOSTICS.recent(50)
     return result
 
 

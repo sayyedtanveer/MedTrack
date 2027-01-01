@@ -1,0 +1,750 @@
+{"id": "IND-0001", "question": "Total BOM kitne hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0002", "question": "please total BOM kitne hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0003", "question": "hey medtrack total BOM kitne hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0004", "question": "zara total BOM kitne hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0005", "question": "can you tell me total BOM kitne hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0006", "question": "mujhe bataiye total BOM kitne hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0007", "question": "How many BOMs do we have?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0008", "question": "please how many BOMs do we have?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0009", "question": "hey medtrack how many BOMs do we have?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0010", "question": "zara how many BOMs do we have?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0011", "question": "can you tell me how many BOMs do we have?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0012", "question": "mujhe bataiye how many BOMs do we have?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0013", "question": "Latest BOM batao", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0014", "question": "please latest BOM batao", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0015", "question": "hey medtrack latest BOM batao", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0016", "question": "zara latest BOM batao", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0017", "question": "can you tell me latest BOM batao", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0018", "question": "mujhe bataiye latest BOM batao", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0019", "question": "Kitne active BOM hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0020", "question": "please kitne active BOM hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0021", "question": "hey medtrack kitne active BOM hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0022", "question": "zara kitne active BOM hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0023", "question": "can you tell me kitne active BOM hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0024", "question": "mujhe bataiye kitne active BOM hain?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0025", "question": "Show active BOMs", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0026", "question": "please show active BOMs", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0027", "question": "hey medtrack show active BOMs", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0028", "question": "zara show active BOMs", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0029", "question": "can you tell me show active BOMs", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0030", "question": "mujhe bataiye show active BOMs", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0031", "question": "kaunse bom active hai abhi", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0032", "question": "please kaunse bom active hai abhi", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0033", "question": "hey medtrack kaunse bom active hai abhi", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0034", "question": "zara kaunse bom active hai abhi", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0035", "question": "can you tell me kaunse bom active hai abhi", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0036", "question": "mujhe bataiye kaunse bom active hai abhi", "entity": "BOM", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0037", "question": "boms created last month", "entity": "BOM", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0038", "question": "please boms created last month", "entity": "BOM", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0039", "question": "hey medtrack boms created last month", "entity": "BOM", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0040", "question": "zara boms created last month", "entity": "BOM", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0041", "question": "can you tell me boms created last month", "entity": "BOM", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0042", "question": "mujhe bataiye boms created last month", "entity": "BOM", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0043", "question": "pichle mahine kitne bom bane", "entity": "BOM", "operation": "COUNT", "date_label": "LAST_MONTH", "language": "hinglish"}
+{"id": "IND-0044", "question": "please pichle mahine kitne bom bane", "entity": "BOM", "operation": "COUNT", "date_label": "LAST_MONTH", "language": "hinglish"}
+{"id": "IND-0045", "question": "hey medtrack pichle mahine kitne bom bane", "entity": "BOM", "operation": "COUNT", "date_label": "LAST_MONTH", "language": "hinglish"}
+{"id": "IND-0046", "question": "zara pichle mahine kitne bom bane", "entity": "BOM", "operation": "COUNT", "date_label": "LAST_MONTH", "language": "hinglish"}
+{"id": "IND-0047", "question": "can you tell me pichle mahine kitne bom bane", "entity": "BOM", "operation": "COUNT", "date_label": "LAST_MONTH", "language": "hinglish"}
+{"id": "IND-0048", "question": "mujhe bataiye pichle mahine kitne bom bane", "entity": "BOM", "operation": "COUNT", "date_label": "LAST_MONTH", "language": "hinglish"}
+{"id": "IND-0049", "question": "sabse purana bom dikhao", "entity": "BOM", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0050", "question": "please sabse purana bom dikhao", "entity": "BOM", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0051", "question": "hey medtrack sabse purana bom dikhao", "entity": "BOM", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0052", "question": "zara sabse purana bom dikhao", "entity": "BOM", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0053", "question": "can you tell me sabse purana bom dikhao", "entity": "BOM", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0054", "question": "mujhe bataiye sabse purana bom dikhao", "entity": "BOM", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0055", "question": "active boms count", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0056", "question": "please active boms count", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0057", "question": "hey medtrack active boms count", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0058", "question": "zara active boms count", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0059", "question": "can you tell me active boms count", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0060", "question": "mujhe bataiye active boms count", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0061", "question": "कितने बीओएम सक्रिय हैं?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hi"}
+{"id": "IND-0062", "question": "please कितने बीओएम सक्रिय हैं?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hi"}
+{"id": "IND-0063", "question": "hey medtrack कितने बीओएम सक्रिय हैं?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hi"}
+{"id": "IND-0064", "question": "zara कितने बीओएम सक्रिय हैं?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hi"}
+{"id": "IND-0065", "question": "can you tell me कितने बीओएम सक्रिय हैं?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hi"}
+{"id": "IND-0066", "question": "mujhe bataiye कितने बीओएम सक्रिय हैं?", "entity": "BOM", "operation": "COUNT", "date_label": null, "language": "hi"}
+{"id": "IND-0067", "question": "नवीनतम बीओएम दिखाओ", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hi"}
+{"id": "IND-0068", "question": "please नवीनतम बीओएम दिखाओ", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hi"}
+{"id": "IND-0069", "question": "hey medtrack नवीनतम बीओएम दिखाओ", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hi"}
+{"id": "IND-0070", "question": "zara नवीनतम बीओएम दिखाओ", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hi"}
+{"id": "IND-0071", "question": "can you tell me नवीनतम बीओएम दिखाओ", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hi"}
+{"id": "IND-0072", "question": "mujhe bataiye नवीनतम बीओएम दिखाओ", "entity": "BOM", "operation": "LATEST", "date_label": null, "language": "hi"}
+{"id": "IND-0073", "question": "are there any inactive boms", "entity": "BOM", "operation": "EXISTS", "date_label": null, "language": "en"}
+{"id": "IND-0074", "question": "please are there any inactive boms", "entity": "BOM", "operation": "EXISTS", "date_label": null, "language": "en"}
+{"id": "IND-0075", "question": "hey medtrack are there any inactive boms", "entity": "BOM", "operation": "EXISTS", "date_label": null, "language": "en"}
+{"id": "IND-0076", "question": "zara are there any inactive boms", "entity": "BOM", "operation": "EXISTS", "date_label": null, "language": "en"}
+{"id": "IND-0077", "question": "can you tell me are there any inactive boms", "entity": "BOM", "operation": "EXISTS", "date_label": null, "language": "en"}
+{"id": "IND-0078", "question": "mujhe bataiye are there any inactive boms", "entity": "BOM", "operation": "EXISTS", "date_label": null, "language": "en"}
+{"id": "IND-0079", "question": "show me top 5 boms", "entity": "BOM", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0080", "question": "please show me top 5 boms", "entity": "BOM", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0081", "question": "hey medtrack show me top 5 boms", "entity": "BOM", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0082", "question": "zara show me top 5 boms", "entity": "BOM", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0083", "question": "can you tell me show me top 5 boms", "entity": "BOM", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0084", "question": "mujhe bataiye show me top 5 boms", "entity": "BOM", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0085", "question": "bom list by active status", "entity": "BOM", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0086", "question": "please bom list by active status", "entity": "BOM", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0087", "question": "hey medtrack bom list by active status", "entity": "BOM", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0088", "question": "zara bom list by active status", "entity": "BOM", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0089", "question": "can you tell me bom list by active status", "entity": "BOM", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0090", "question": "mujhe bataiye bom list by active status", "entity": "BOM", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0091", "question": "bill of materials created this week", "entity": "BOM", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0092", "question": "please bill of materials created this week", "entity": "BOM", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0093", "question": "hey medtrack bill of materials created this week", "entity": "BOM", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0094", "question": "zara bill of materials created this week", "entity": "BOM", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0095", "question": "can you tell me bill of materials created this week", "entity": "BOM", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0096", "question": "mujhe bataiye bill of materials created this week", "entity": "BOM", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0097", "question": "is hafte koi bom bana kya", "entity": "BOM", "operation": "EXISTS", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0098", "question": "please is hafte koi bom bana kya", "entity": "BOM", "operation": "EXISTS", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0099", "question": "hey medtrack is hafte koi bom bana kya", "entity": "BOM", "operation": "EXISTS", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0100", "question": "zara is hafte koi bom bana kya", "entity": "BOM", "operation": "EXISTS", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0101", "question": "can you tell me is hafte koi bom bana kya", "entity": "BOM", "operation": "EXISTS", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0102", "question": "mujhe bataiye is hafte koi bom bana kya", "entity": "BOM", "operation": "EXISTS", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0103", "question": "bom components kitne hain", "entity": "BOM_COMPONENT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0104", "question": "please bom components kitne hain", "entity": "BOM_COMPONENT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0105", "question": "hey medtrack bom components kitne hain", "entity": "BOM_COMPONENT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0106", "question": "zara bom components kitne hain", "entity": "BOM_COMPONENT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0107", "question": "can you tell me bom components kitne hain", "entity": "BOM_COMPONENT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0108", "question": "mujhe bataiye bom components kitne hain", "entity": "BOM_COMPONENT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0109", "question": "latest bom component dikhao", "entity": "BOM_COMPONENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0110", "question": "please latest bom component dikhao", "entity": "BOM_COMPONENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0111", "question": "hey medtrack latest bom component dikhao", "entity": "BOM_COMPONENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0112", "question": "zara latest bom component dikhao", "entity": "BOM_COMPONENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0113", "question": "can you tell me latest bom component dikhao", "entity": "BOM_COMPONENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0114", "question": "mujhe bataiye latest bom component dikhao", "entity": "BOM_COMPONENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0115", "question": "Latest work order batao.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0116", "question": "please latest work order batao.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0117", "question": "hey medtrack latest work order batao.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0118", "question": "zara latest work order batao.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0119", "question": "can you tell me latest work order batao.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0120", "question": "mujhe bataiye latest work order batao.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0121", "question": "Show the latest work order.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0122", "question": "please show the latest work order.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0123", "question": "hey medtrack show the latest work order.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0124", "question": "zara show the latest work order.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0125", "question": "can you tell me show the latest work order.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0126", "question": "mujhe bataiye show the latest work order.", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0127", "question": "Is hafte kaunsa work order bana?", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0128", "question": "please is hafte kaunsa work order bana?", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0129", "question": "hey medtrack is hafte kaunsa work order bana?", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0130", "question": "zara is hafte kaunsa work order bana?", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0131", "question": "can you tell me is hafte kaunsa work order bana?", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0132", "question": "mujhe bataiye is hafte kaunsa work order bana?", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0133", "question": "Is hafte kitne work orders bane?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0134", "question": "please is hafte kitne work orders bane?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0135", "question": "hey medtrack is hafte kitne work orders bane?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0136", "question": "zara is hafte kitne work orders bane?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0137", "question": "can you tell me is hafte kitne work orders bane?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0138", "question": "mujhe bataiye is hafte kitne work orders bane?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0139", "question": "Aaj kitne work orders create hue?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0140", "question": "please aaj kitne work orders create hue?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0141", "question": "hey medtrack aaj kitne work orders create hue?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0142", "question": "zara aaj kitne work orders create hue?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0143", "question": "can you tell me aaj kitne work orders create hue?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0144", "question": "mujhe bataiye aaj kitne work orders create hue?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0145", "question": "Pending work orders dikhao.", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0146", "question": "please pending work orders dikhao.", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0147", "question": "hey medtrack pending work orders dikhao.", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0148", "question": "zara pending work orders dikhao.", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0149", "question": "can you tell me pending work orders dikhao.", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0150", "question": "mujhe bataiye pending work orders dikhao.", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0151", "question": "Kaunsa work order material ki wajah se pending hai?", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0152", "question": "please kaunsa work order material ki wajah se pending hai?", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0153", "question": "hey medtrack kaunsa work order material ki wajah se pending hai?", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0154", "question": "zara kaunsa work order material ki wajah se pending hai?", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0155", "question": "can you tell me kaunsa work order material ki wajah se pending hai?", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0156", "question": "mujhe bataiye kaunsa work order material ki wajah se pending hai?", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0157", "question": "Is month ka production kitna hua?", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0158", "question": "please is month ka production kitna hua?", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0159", "question": "hey medtrack is month ka production kitna hua?", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0160", "question": "zara is month ka production kitna hua?", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0161", "question": "can you tell me is month ka production kitna hua?", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0162", "question": "mujhe bataiye is month ka production kitna hua?", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0163", "question": "Show today's production.", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0164", "question": "please show today's production.", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0165", "question": "hey medtrack show today's production.", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0166", "question": "zara show today's production.", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0167", "question": "can you tell me show today's production.", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0168", "question": "mujhe bataiye show today's production.", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0169", "question": "workoder status pending", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0170", "question": "please workoder status pending", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0171", "question": "hey medtrack workoder status pending", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0172", "question": "zara workoder status pending", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0173", "question": "can you tell me workoder status pending", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0174", "question": "mujhe bataiye workoder status pending", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0175", "question": "sabse naya workoder dikhao", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0176", "question": "please sabse naya workoder dikhao", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0177", "question": "hey medtrack sabse naya workoder dikhao", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0178", "question": "zara sabse naya workoder dikhao", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0179", "question": "can you tell me sabse naya workoder dikhao", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0180", "question": "mujhe bataiye sabse naya workoder dikhao", "entity": "WORK_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0181", "question": "work orders created this week but not completed", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0182", "question": "please work orders created this week but not completed", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0183", "question": "hey medtrack work orders created this week but not completed", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0184", "question": "zara work orders created this week but not completed", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0185", "question": "can you tell me work orders created this week but not completed", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0186", "question": "mujhe bataiye work orders created this week but not completed", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0187", "question": "pichle hafte ke completed work orders", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "LAST_WEEK", "language": "hinglish"}
+{"id": "IND-0188", "question": "please pichle hafte ke completed work orders", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "LAST_WEEK", "language": "hinglish"}
+{"id": "IND-0189", "question": "hey medtrack pichle hafte ke completed work orders", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "LAST_WEEK", "language": "hinglish"}
+{"id": "IND-0190", "question": "zara pichle hafte ke completed work orders", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "LAST_WEEK", "language": "hinglish"}
+{"id": "IND-0191", "question": "can you tell me pichle hafte ke completed work orders", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "LAST_WEEK", "language": "hinglish"}
+{"id": "IND-0192", "question": "mujhe bataiye pichle hafte ke completed work orders", "entity": "WORK_ORDER", "operation": "LIST", "date_label": "LAST_WEEK", "language": "hinglish"}
+{"id": "IND-0193", "question": "kal kitne work orders bane", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "YESTERDAY", "language": "hinglish"}
+{"id": "IND-0194", "question": "please kal kitne work orders bane", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "YESTERDAY", "language": "hinglish"}
+{"id": "IND-0195", "question": "hey medtrack kal kitne work orders bane", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "YESTERDAY", "language": "hinglish"}
+{"id": "IND-0196", "question": "zara kal kitne work orders bane", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "YESTERDAY", "language": "hinglish"}
+{"id": "IND-0197", "question": "can you tell me kal kitne work orders bane", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "YESTERDAY", "language": "hinglish"}
+{"id": "IND-0198", "question": "mujhe bataiye kal kitne work orders bane", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "YESTERDAY", "language": "hinglish"}
+{"id": "IND-0199", "question": "work orders grouped by status", "entity": "WORK_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0200", "question": "please work orders grouped by status", "entity": "WORK_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0201", "question": "hey medtrack work orders grouped by status", "entity": "WORK_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0202", "question": "zara work orders grouped by status", "entity": "WORK_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0203", "question": "can you tell me work orders grouped by status", "entity": "WORK_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0204", "question": "mujhe bataiye work orders grouped by status", "entity": "WORK_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0205", "question": "top 5 work orders by planned quantity", "entity": "WORK_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0206", "question": "please top 5 work orders by planned quantity", "entity": "WORK_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0207", "question": "hey medtrack top 5 work orders by planned quantity", "entity": "WORK_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0208", "question": "zara top 5 work orders by planned quantity", "entity": "WORK_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0209", "question": "can you tell me top 5 work orders by planned quantity", "entity": "WORK_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0210", "question": "mujhe bataiye top 5 work orders by planned quantity", "entity": "WORK_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0211", "question": "bottom 3 work orders", "entity": "WORK_ORDER", "operation": "BOTTOM_N", "date_label": null, "language": "en"}
+{"id": "IND-0212", "question": "please bottom 3 work orders", "entity": "WORK_ORDER", "operation": "BOTTOM_N", "date_label": null, "language": "en"}
+{"id": "IND-0213", "question": "hey medtrack bottom 3 work orders", "entity": "WORK_ORDER", "operation": "BOTTOM_N", "date_label": null, "language": "en"}
+{"id": "IND-0214", "question": "zara bottom 3 work orders", "entity": "WORK_ORDER", "operation": "BOTTOM_N", "date_label": null, "language": "en"}
+{"id": "IND-0215", "question": "can you tell me bottom 3 work orders", "entity": "WORK_ORDER", "operation": "BOTTOM_N", "date_label": null, "language": "en"}
+{"id": "IND-0216", "question": "mujhe bataiye bottom 3 work orders", "entity": "WORK_ORDER", "operation": "BOTTOM_N", "date_label": null, "language": "en"}
+{"id": "IND-0217", "question": "average planned quantity of work orders", "entity": "WORK_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0218", "question": "please average planned quantity of work orders", "entity": "WORK_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0219", "question": "hey medtrack average planned quantity of work orders", "entity": "WORK_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0220", "question": "zara average planned quantity of work orders", "entity": "WORK_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0221", "question": "can you tell me average planned quantity of work orders", "entity": "WORK_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0222", "question": "mujhe bataiye average planned quantity of work orders", "entity": "WORK_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0223", "question": "kya koi work order hold par hai", "entity": "WORK_ORDER", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0224", "question": "please kya koi work order hold par hai", "entity": "WORK_ORDER", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0225", "question": "hey medtrack kya koi work order hold par hai", "entity": "WORK_ORDER", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0226", "question": "zara kya koi work order hold par hai", "entity": "WORK_ORDER", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0227", "question": "can you tell me kya koi work order hold par hai", "entity": "WORK_ORDER", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0228", "question": "mujhe bataiye kya koi work order hold par hai", "entity": "WORK_ORDER", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0229", "question": "kitne work orders pending hain is mahine", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0230", "question": "please kitne work orders pending hain is mahine", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0231", "question": "hey medtrack kitne work orders pending hain is mahine", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0232", "question": "zara kitne work orders pending hain is mahine", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0233", "question": "can you tell me kitne work orders pending hain is mahine", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0234", "question": "mujhe bataiye kitne work orders pending hain is mahine", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0235", "question": "आज कितने कार्य आदेश बने?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hi"}
+{"id": "IND-0236", "question": "please आज कितने कार्य आदेश बने?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hi"}
+{"id": "IND-0237", "question": "hey medtrack आज कितने कार्य आदेश बने?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hi"}
+{"id": "IND-0238", "question": "zara आज कितने कार्य आदेश बने?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hi"}
+{"id": "IND-0239", "question": "can you tell me आज कितने कार्य आदेश बने?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hi"}
+{"id": "IND-0240", "question": "mujhe bataiye आज कितने कार्य आदेश बने?", "entity": "WORK_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hi"}
+{"id": "IND-0241", "question": "लंबित कार्य आदेश दिखाओ", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hi"}
+{"id": "IND-0242", "question": "please लंबित कार्य आदेश दिखाओ", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hi"}
+{"id": "IND-0243", "question": "hey medtrack लंबित कार्य आदेश दिखाओ", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hi"}
+{"id": "IND-0244", "question": "zara लंबित कार्य आदेश दिखाओ", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hi"}
+{"id": "IND-0245", "question": "can you tell me लंबित कार्य आदेश दिखाओ", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hi"}
+{"id": "IND-0246", "question": "mujhe bataiye लंबित कार्य आदेश दिखाओ", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "hi"}
+{"id": "IND-0247", "question": "oldest work order batao", "entity": "WORK_ORDER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0248", "question": "please oldest work order batao", "entity": "WORK_ORDER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0249", "question": "hey medtrack oldest work order batao", "entity": "WORK_ORDER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0250", "question": "zara oldest work order batao", "entity": "WORK_ORDER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0251", "question": "can you tell me oldest work order batao", "entity": "WORK_ORDER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0252", "question": "mujhe bataiye oldest work order batao", "entity": "WORK_ORDER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0253", "question": "work orders in production", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0254", "question": "please work orders in production", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0255", "question": "hey medtrack work orders in production", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0256", "question": "zara work orders in production", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0257", "question": "can you tell me work orders in production", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0258", "question": "mujhe bataiye work orders in production", "entity": "WORK_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0259", "question": "production output last 7 days", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0260", "question": "please production output last 7 days", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0261", "question": "hey medtrack production output last 7 days", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0262", "question": "zara production output last 7 days", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0263", "question": "can you tell me production output last 7 days", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0264", "question": "mujhe bataiye production output last 7 days", "entity": "WORK_ORDER", "operation": "SUM", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0265", "question": "Total raw materials kitne hain?", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0266", "question": "please total raw materials kitne hain?", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0267", "question": "hey medtrack total raw materials kitne hain?", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0268", "question": "zara total raw materials kitne hain?", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0269", "question": "can you tell me total raw materials kitne hain?", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0270", "question": "mujhe bataiye total raw materials kitne hain?", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0271", "question": "Kaunsa maal khatam hone wala hai?", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0272", "question": "please kaunsa maal khatam hone wala hai?", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0273", "question": "hey medtrack kaunsa maal khatam hone wala hai?", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0274", "question": "zara kaunsa maal khatam hone wala hai?", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0275", "question": "can you tell me kaunsa maal khatam hone wala hai?", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0276", "question": "mujhe bataiye kaunsa maal khatam hone wala hai?", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0277", "question": "Available stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0278", "question": "please available stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0279", "question": "hey medtrack available stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0280", "question": "zara available stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0281", "question": "can you tell me available stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0282", "question": "mujhe bataiye available stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0283", "question": "Reserved stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0284", "question": "please reserved stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0285", "question": "hey medtrack reserved stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0286", "question": "zara reserved stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0287", "question": "can you tell me reserved stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0288", "question": "mujhe bataiye reserved stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0289", "question": "Physical stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0290", "question": "please physical stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0291", "question": "hey medtrack physical stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0292", "question": "zara physical stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0293", "question": "can you tell me physical stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0294", "question": "mujhe bataiye physical stock kitna hai?", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0295", "question": "Show low stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0296", "question": "please show low stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0297", "question": "hey medtrack show low stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0298", "question": "zara show low stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0299", "question": "can you tell me show low stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0300", "question": "mujhe bataiye show low stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0301", "question": "Show out of stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0302", "question": "please show out of stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0303", "question": "hey medtrack show out of stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0304", "question": "zara show out of stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0305", "question": "can you tell me show out of stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0306", "question": "mujhe bataiye show out of stock materials.", "entity": "RAW_MATERIAL", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0307", "question": "inventory valuation kitni hai", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0308", "question": "please inventory valuation kitni hai", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0309", "question": "hey medtrack inventory valuation kitni hai", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0310", "question": "zara inventory valuation kitni hai", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0311", "question": "can you tell me inventory valuation kitni hai", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0312", "question": "mujhe bataiye inventory valuation kitni hai", "entity": "RAW_MATERIAL", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0313", "question": "raw materail count", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0314", "question": "please raw materail count", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0315", "question": "hey medtrack raw materail count", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0316", "question": "zara raw materail count", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0317", "question": "can you tell me raw materail count", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0318", "question": "mujhe bataiye raw materail count", "entity": "RAW_MATERIAL", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0319", "question": "latest raw material added", "entity": "RAW_MATERIAL", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0320", "question": "please latest raw material added", "entity": "RAW_MATERIAL", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0321", "question": "hey medtrack latest raw material added", "entity": "RAW_MATERIAL", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0322", "question": "zara latest raw material added", "entity": "RAW_MATERIAL", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0323", "question": "can you tell me latest raw material added", "entity": "RAW_MATERIAL", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0324", "question": "mujhe bataiye latest raw material added", "entity": "RAW_MATERIAL", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0325", "question": "materials grouped by category", "entity": "RAW_MATERIAL", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0326", "question": "please materials grouped by category", "entity": "RAW_MATERIAL", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0327", "question": "hey medtrack materials grouped by category", "entity": "RAW_MATERIAL", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0328", "question": "zara materials grouped by category", "entity": "RAW_MATERIAL", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0329", "question": "can you tell me materials grouped by category", "entity": "RAW_MATERIAL", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0330", "question": "mujhe bataiye materials grouped by category", "entity": "RAW_MATERIAL", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0331", "question": "kya koi material out of stock hai", "entity": "RAW_MATERIAL", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0332", "question": "please kya koi material out of stock hai", "entity": "RAW_MATERIAL", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0333", "question": "hey medtrack kya koi material out of stock hai", "entity": "RAW_MATERIAL", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0334", "question": "zara kya koi material out of stock hai", "entity": "RAW_MATERIAL", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0335", "question": "can you tell me kya koi material out of stock hai", "entity": "RAW_MATERIAL", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0336", "question": "mujhe bataiye kya koi material out of stock hai", "entity": "RAW_MATERIAL", "operation": "EXISTS", "date_label": null, "language": "hinglish"}
+{"id": "IND-0337", "question": "how many warehouses do we have", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0338", "question": "please how many warehouses do we have", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0339", "question": "hey medtrack how many warehouses do we have", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0340", "question": "zara how many warehouses do we have", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0341", "question": "can you tell me how many warehouses do we have", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0342", "question": "mujhe bataiye how many warehouses do we have", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0343", "question": "show active warehouses", "entity": "WAREHOUSE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0344", "question": "please show active warehouses", "entity": "WAREHOUSE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0345", "question": "hey medtrack show active warehouses", "entity": "WAREHOUSE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0346", "question": "zara show active warehouses", "entity": "WAREHOUSE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0347", "question": "can you tell me show active warehouses", "entity": "WAREHOUSE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0348", "question": "mujhe bataiye show active warehouses", "entity": "WAREHOUSE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0349", "question": "kitne godown hain", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0350", "question": "please kitne godown hain", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0351", "question": "hey medtrack kitne godown hain", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0352", "question": "zara kitne godown hain", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0353", "question": "can you tell me kitne godown hain", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0354", "question": "mujhe bataiye kitne godown hain", "entity": "WAREHOUSE", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0355", "question": "show material shortages", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0356", "question": "please show material shortages", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0357", "question": "hey medtrack show material shortages", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0358", "question": "zara show material shortages", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0359", "question": "can you tell me show material shortages", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0360", "question": "mujhe bataiye show material shortages", "entity": "MATERIAL_SHORTAGE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0361", "question": "total material shortage quantity", "entity": "MATERIAL_SHORTAGE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0362", "question": "please total material shortage quantity", "entity": "MATERIAL_SHORTAGE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0363", "question": "hey medtrack total material shortage quantity", "entity": "MATERIAL_SHORTAGE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0364", "question": "zara total material shortage quantity", "entity": "MATERIAL_SHORTAGE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0365", "question": "can you tell me total material shortage quantity", "entity": "MATERIAL_SHORTAGE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0366", "question": "mujhe bataiye total material shortage quantity", "entity": "MATERIAL_SHORTAGE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0367", "question": "how many stock reservations today", "entity": "STOCK_RESERVATION", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0368", "question": "please how many stock reservations today", "entity": "STOCK_RESERVATION", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0369", "question": "hey medtrack how many stock reservations today", "entity": "STOCK_RESERVATION", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0370", "question": "zara how many stock reservations today", "entity": "STOCK_RESERVATION", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0371", "question": "can you tell me how many stock reservations today", "entity": "STOCK_RESERVATION", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0372", "question": "mujhe bataiye how many stock reservations today", "entity": "STOCK_RESERVATION", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0373", "question": "inventory transactions last 7 days", "entity": "INVENTORY_TRANSACTION", "operation": "LIST", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0374", "question": "please inventory transactions last 7 days", "entity": "INVENTORY_TRANSACTION", "operation": "LIST", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0375", "question": "hey medtrack inventory transactions last 7 days", "entity": "INVENTORY_TRANSACTION", "operation": "LIST", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0376", "question": "zara inventory transactions last 7 days", "entity": "INVENTORY_TRANSACTION", "operation": "LIST", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0377", "question": "can you tell me inventory transactions last 7 days", "entity": "INVENTORY_TRANSACTION", "operation": "LIST", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0378", "question": "mujhe bataiye inventory transactions last 7 days", "entity": "INVENTORY_TRANSACTION", "operation": "LIST", "date_label": "LAST_7_DAYS", "language": "en"}
+{"id": "IND-0379", "question": "finished goods kitne hain", "entity": "FINISHED_GOOD", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0380", "question": "please finished goods kitne hain", "entity": "FINISHED_GOOD", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0381", "question": "hey medtrack finished goods kitne hain", "entity": "FINISHED_GOOD", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0382", "question": "zara finished goods kitne hain", "entity": "FINISHED_GOOD", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0383", "question": "can you tell me finished goods kitne hain", "entity": "FINISHED_GOOD", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0384", "question": "mujhe bataiye finished goods kitne hain", "entity": "FINISHED_GOOD", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0385", "question": "latest finished good dikhao", "entity": "FINISHED_GOOD", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0386", "question": "please latest finished good dikhao", "entity": "FINISHED_GOOD", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0387", "question": "hey medtrack latest finished good dikhao", "entity": "FINISHED_GOOD", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0388", "question": "zara latest finished good dikhao", "entity": "FINISHED_GOOD", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0389", "question": "can you tell me latest finished good dikhao", "entity": "FINISHED_GOOD", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0390", "question": "mujhe bataiye latest finished good dikhao", "entity": "FINISHED_GOOD", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0391", "question": "Show pending purchase orders.", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0392", "question": "please show pending purchase orders.", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0393", "question": "hey medtrack show pending purchase orders.", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0394", "question": "zara show pending purchase orders.", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0395", "question": "can you tell me show pending purchase orders.", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0396", "question": "mujhe bataiye show pending purchase orders.", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0397", "question": "Is hafte kitne PO bane?", "entity": "PURCHASE_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0398", "question": "please is hafte kitne PO bane?", "entity": "PURCHASE_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0399", "question": "hey medtrack is hafte kitne PO bane?", "entity": "PURCHASE_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0400", "question": "zara is hafte kitne PO bane?", "entity": "PURCHASE_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0401", "question": "can you tell me is hafte kitne PO bane?", "entity": "PURCHASE_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0402", "question": "mujhe bataiye is hafte kitne PO bane?", "entity": "PURCHASE_ORDER", "operation": "COUNT", "date_label": "CURRENT_WEEK", "language": "hinglish"}
+{"id": "IND-0403", "question": "Kaunse PO ka material receive nahi hua?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0404", "question": "please kaunse PO ka material receive nahi hua?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0405", "question": "hey medtrack kaunse PO ka material receive nahi hua?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0406", "question": "zara kaunse PO ka material receive nahi hua?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0407", "question": "can you tell me kaunse PO ka material receive nahi hua?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0408", "question": "mujhe bataiye kaunse PO ka material receive nahi hua?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0409", "question": "Latest GRN batao.", "entity": "GRN", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0410", "question": "please latest GRN batao.", "entity": "GRN", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0411", "question": "hey medtrack latest GRN batao.", "entity": "GRN", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0412", "question": "zara latest GRN batao.", "entity": "GRN", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0413", "question": "can you tell me latest GRN batao.", "entity": "GRN", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0414", "question": "mujhe bataiye latest GRN batao.", "entity": "GRN", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0415", "question": "Latest purchase order batao.", "entity": "PURCHASE_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0416", "question": "please latest purchase order batao.", "entity": "PURCHASE_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0417", "question": "hey medtrack latest purchase order batao.", "entity": "PURCHASE_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0418", "question": "zara latest purchase order batao.", "entity": "PURCHASE_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0419", "question": "can you tell me latest purchase order batao.", "entity": "PURCHASE_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0420", "question": "mujhe bataiye latest purchase order batao.", "entity": "PURCHASE_ORDER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0421", "question": "Total purchase order value this month.", "entity": "PURCHASE_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0422", "question": "please total purchase order value this month.", "entity": "PURCHASE_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0423", "question": "hey medtrack total purchase order value this month.", "entity": "PURCHASE_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0424", "question": "zara total purchase order value this month.", "entity": "PURCHASE_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0425", "question": "can you tell me total purchase order value this month.", "entity": "PURCHASE_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0426", "question": "mujhe bataiye total purchase order value this month.", "entity": "PURCHASE_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0427", "question": "Which POs are waiting for GRN?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0428", "question": "please which POs are waiting for GRN?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0429", "question": "hey medtrack which POs are waiting for GRN?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0430", "question": "zara which POs are waiting for GRN?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0431", "question": "can you tell me which POs are waiting for GRN?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0432", "question": "mujhe bataiye which POs are waiting for GRN?", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0433", "question": "purcase orders last 30 days", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": "LAST_30_DAYS", "language": "en"}
+{"id": "IND-0434", "question": "please purcase orders last 30 days", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": "LAST_30_DAYS", "language": "en"}
+{"id": "IND-0435", "question": "hey medtrack purcase orders last 30 days", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": "LAST_30_DAYS", "language": "en"}
+{"id": "IND-0436", "question": "zara purcase orders last 30 days", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": "LAST_30_DAYS", "language": "en"}
+{"id": "IND-0437", "question": "can you tell me purcase orders last 30 days", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": "LAST_30_DAYS", "language": "en"}
+{"id": "IND-0438", "question": "mujhe bataiye purcase orders last 30 days", "entity": "PURCHASE_ORDER", "operation": "LIST", "date_label": "LAST_30_DAYS", "language": "en"}
+{"id": "IND-0439", "question": "po grouped by supplier", "entity": "PURCHASE_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0440", "question": "please po grouped by supplier", "entity": "PURCHASE_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0441", "question": "hey medtrack po grouped by supplier", "entity": "PURCHASE_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0442", "question": "zara po grouped by supplier", "entity": "PURCHASE_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0443", "question": "can you tell me po grouped by supplier", "entity": "PURCHASE_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0444", "question": "mujhe bataiye po grouped by supplier", "entity": "PURCHASE_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0445", "question": "top 5 purchase orders", "entity": "PURCHASE_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0446", "question": "please top 5 purchase orders", "entity": "PURCHASE_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0447", "question": "hey medtrack top 5 purchase orders", "entity": "PURCHASE_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0448", "question": "zara top 5 purchase orders", "entity": "PURCHASE_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0449", "question": "can you tell me top 5 purchase orders", "entity": "PURCHASE_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0450", "question": "mujhe bataiye top 5 purchase orders", "entity": "PURCHASE_ORDER", "operation": "TOP_N", "date_label": null, "language": "en"}
+{"id": "IND-0451", "question": "grn received today", "entity": "GRN", "operation": "LIST", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0452", "question": "please grn received today", "entity": "GRN", "operation": "LIST", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0453", "question": "hey medtrack grn received today", "entity": "GRN", "operation": "LIST", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0454", "question": "zara grn received today", "entity": "GRN", "operation": "LIST", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0455", "question": "can you tell me grn received today", "entity": "GRN", "operation": "LIST", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0456", "question": "mujhe bataiye grn received today", "entity": "GRN", "operation": "LIST", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0457", "question": "kitne grn pending hain", "entity": "GRN", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0458", "question": "please kitne grn pending hain", "entity": "GRN", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0459", "question": "hey medtrack kitne grn pending hain", "entity": "GRN", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0460", "question": "zara kitne grn pending hain", "entity": "GRN", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0461", "question": "can you tell me kitne grn pending hain", "entity": "GRN", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0462", "question": "mujhe bataiye kitne grn pending hain", "entity": "GRN", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0463", "question": "active suppliers dikhao", "entity": "SUPPLIER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0464", "question": "please active suppliers dikhao", "entity": "SUPPLIER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0465", "question": "hey medtrack active suppliers dikhao", "entity": "SUPPLIER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0466", "question": "zara active suppliers dikhao", "entity": "SUPPLIER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0467", "question": "can you tell me active suppliers dikhao", "entity": "SUPPLIER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0468", "question": "mujhe bataiye active suppliers dikhao", "entity": "SUPPLIER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0469", "question": "kitne suppler active hain", "entity": "SUPPLIER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0470", "question": "please kitne suppler active hain", "entity": "SUPPLIER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0471", "question": "hey medtrack kitne suppler active hain", "entity": "SUPPLIER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0472", "question": "zara kitne suppler active hain", "entity": "SUPPLIER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0473", "question": "can you tell me kitne suppler active hain", "entity": "SUPPLIER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0474", "question": "mujhe bataiye kitne suppler active hain", "entity": "SUPPLIER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0475", "question": "latest supplier kaun add hua", "entity": "SUPPLIER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0476", "question": "please latest supplier kaun add hua", "entity": "SUPPLIER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0477", "question": "hey medtrack latest supplier kaun add hua", "entity": "SUPPLIER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0478", "question": "zara latest supplier kaun add hua", "entity": "SUPPLIER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0479", "question": "can you tell me latest supplier kaun add hua", "entity": "SUPPLIER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0480", "question": "mujhe bataiye latest supplier kaun add hua", "entity": "SUPPLIER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0481", "question": "open rfqs dikhao", "entity": "RFQ", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0482", "question": "please open rfqs dikhao", "entity": "RFQ", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0483", "question": "hey medtrack open rfqs dikhao", "entity": "RFQ", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0484", "question": "zara open rfqs dikhao", "entity": "RFQ", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0485", "question": "can you tell me open rfqs dikhao", "entity": "RFQ", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0486", "question": "mujhe bataiye open rfqs dikhao", "entity": "RFQ", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0487", "question": "latest supplier quotation", "entity": "SUPPLIER_QUOTATION", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0488", "question": "please latest supplier quotation", "entity": "SUPPLIER_QUOTATION", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0489", "question": "hey medtrack latest supplier quotation", "entity": "SUPPLIER_QUOTATION", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0490", "question": "zara latest supplier quotation", "entity": "SUPPLIER_QUOTATION", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0491", "question": "can you tell me latest supplier quotation", "entity": "SUPPLIER_QUOTATION", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0492", "question": "mujhe bataiye latest supplier quotation", "entity": "SUPPLIER_QUOTATION", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0493", "question": "approved standard cost revisions", "entity": "STANDARD_COST_REVISION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0494", "question": "please approved standard cost revisions", "entity": "STANDARD_COST_REVISION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0495", "question": "hey medtrack approved standard cost revisions", "entity": "STANDARD_COST_REVISION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0496", "question": "zara approved standard cost revisions", "entity": "STANDARD_COST_REVISION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0497", "question": "can you tell me approved standard cost revisions", "entity": "STANDARD_COST_REVISION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0498", "question": "mujhe bataiye approved standard cost revisions", "entity": "STANDARD_COST_REVISION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0499", "question": "latest price agreement", "entity": "SUPPLIER_PRICE_AGREEMENT", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0500", "question": "please latest price agreement", "entity": "SUPPLIER_PRICE_AGREEMENT", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0501", "question": "hey medtrack latest price agreement", "entity": "SUPPLIER_PRICE_AGREEMENT", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0502", "question": "zara latest price agreement", "entity": "SUPPLIER_PRICE_AGREEMENT", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0503", "question": "can you tell me latest price agreement", "entity": "SUPPLIER_PRICE_AGREEMENT", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0504", "question": "mujhe bataiye latest price agreement", "entity": "SUPPLIER_PRICE_AGREEMENT", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0505", "question": "material requests pending", "entity": "MATERIAL_REQUEST", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0506", "question": "please material requests pending", "entity": "MATERIAL_REQUEST", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0507", "question": "hey medtrack material requests pending", "entity": "MATERIAL_REQUEST", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0508", "question": "zara material requests pending", "entity": "MATERIAL_REQUEST", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0509", "question": "can you tell me material requests pending", "entity": "MATERIAL_REQUEST", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0510", "question": "mujhe bataiye material requests pending", "entity": "MATERIAL_REQUEST", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0511", "question": "Aaj kitne sales orders aaye?", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0512", "question": "please aaj kitne sales orders aaye?", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0513", "question": "hey medtrack aaj kitne sales orders aaye?", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0514", "question": "zara aaj kitne sales orders aaye?", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0515", "question": "can you tell me aaj kitne sales orders aaye?", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0516", "question": "mujhe bataiye aaj kitne sales orders aaye?", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0517", "question": "Kaunse sales orders production ke liye pending hain?", "entity": "SALES_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0518", "question": "please kaunse sales orders production ke liye pending hain?", "entity": "SALES_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0519", "question": "hey medtrack kaunse sales orders production ke liye pending hain?", "entity": "SALES_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0520", "question": "zara kaunse sales orders production ke liye pending hain?", "entity": "SALES_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0521", "question": "can you tell me kaunse sales orders production ke liye pending hain?", "entity": "SALES_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0522", "question": "mujhe bataiye kaunse sales orders production ke liye pending hain?", "entity": "SALES_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0523", "question": "Latest customer kaun add hua?", "entity": "CUSTOMER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0524", "question": "please latest customer kaun add hua?", "entity": "CUSTOMER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0525", "question": "hey medtrack latest customer kaun add hua?", "entity": "CUSTOMER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0526", "question": "zara latest customer kaun add hua?", "entity": "CUSTOMER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0527", "question": "can you tell me latest customer kaun add hua?", "entity": "CUSTOMER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0528", "question": "mujhe bataiye latest customer kaun add hua?", "entity": "CUSTOMER", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0529", "question": "Total pending sales orders.", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0530", "question": "please total pending sales orders.", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0531", "question": "hey medtrack total pending sales orders.", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0532", "question": "zara total pending sales orders.", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0533", "question": "can you tell me total pending sales orders.", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0534", "question": "mujhe bataiye total pending sales orders.", "entity": "SALES_ORDER", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0535", "question": "Show latest sales order.", "entity": "SALES_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0536", "question": "please show latest sales order.", "entity": "SALES_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0537", "question": "hey medtrack show latest sales order.", "entity": "SALES_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0538", "question": "zara show latest sales order.", "entity": "SALES_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0539", "question": "can you tell me show latest sales order.", "entity": "SALES_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0540", "question": "mujhe bataiye show latest sales order.", "entity": "SALES_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0541", "question": "Is mahine total sales order value kitni hai?", "entity": "SALES_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0542", "question": "please is mahine total sales order value kitni hai?", "entity": "SALES_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0543", "question": "hey medtrack is mahine total sales order value kitni hai?", "entity": "SALES_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0544", "question": "zara is mahine total sales order value kitni hai?", "entity": "SALES_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0545", "question": "can you tell me is mahine total sales order value kitni hai?", "entity": "SALES_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0546", "question": "mujhe bataiye is mahine total sales order value kitni hai?", "entity": "SALES_ORDER", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "hinglish"}
+{"id": "IND-0547", "question": "sales orders this week", "entity": "SALES_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0548", "question": "please sales orders this week", "entity": "SALES_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0549", "question": "hey medtrack sales orders this week", "entity": "SALES_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0550", "question": "zara sales orders this week", "entity": "SALES_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0551", "question": "can you tell me sales orders this week", "entity": "SALES_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0552", "question": "mujhe bataiye sales orders this week", "entity": "SALES_ORDER", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0553", "question": "average sales order grand total", "entity": "SALES_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0554", "question": "please average sales order grand total", "entity": "SALES_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0555", "question": "hey medtrack average sales order grand total", "entity": "SALES_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0556", "question": "zara average sales order grand total", "entity": "SALES_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0557", "question": "can you tell me average sales order grand total", "entity": "SALES_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0558", "question": "mujhe bataiye average sales order grand total", "entity": "SALES_ORDER", "operation": "AVERAGE", "date_label": null, "language": "en"}
+{"id": "IND-0559", "question": "sales orders by status", "entity": "SALES_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0560", "question": "please sales orders by status", "entity": "SALES_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0561", "question": "hey medtrack sales orders by status", "entity": "SALES_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0562", "question": "zara sales orders by status", "entity": "SALES_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0563", "question": "can you tell me sales orders by status", "entity": "SALES_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0564", "question": "mujhe bataiye sales orders by status", "entity": "SALES_ORDER", "operation": "GROUP_BY", "date_label": null, "language": "en"}
+{"id": "IND-0565", "question": "total customers kitne hain", "entity": "CUSTOMER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0566", "question": "please total customers kitne hain", "entity": "CUSTOMER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0567", "question": "hey medtrack total customers kitne hain", "entity": "CUSTOMER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0568", "question": "zara total customers kitne hain", "entity": "CUSTOMER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0569", "question": "can you tell me total customers kitne hain", "entity": "CUSTOMER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0570", "question": "mujhe bataiye total customers kitne hain", "entity": "CUSTOMER", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0571", "question": "active customers list", "entity": "CUSTOMER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0572", "question": "please active customers list", "entity": "CUSTOMER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0573", "question": "hey medtrack active customers list", "entity": "CUSTOMER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0574", "question": "zara active customers list", "entity": "CUSTOMER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0575", "question": "can you tell me active customers list", "entity": "CUSTOMER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0576", "question": "mujhe bataiye active customers list", "entity": "CUSTOMER", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0577", "question": "oldest customer batao", "entity": "CUSTOMER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0578", "question": "please oldest customer batao", "entity": "CUSTOMER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0579", "question": "hey medtrack oldest customer batao", "entity": "CUSTOMER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0580", "question": "zara oldest customer batao", "entity": "CUSTOMER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0581", "question": "can you tell me oldest customer batao", "entity": "CUSTOMER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0582", "question": "mujhe bataiye oldest customer batao", "entity": "CUSTOMER", "operation": "OLDEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0583", "question": "deliveries shipped this week", "entity": "DELIVERY", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0584", "question": "please deliveries shipped this week", "entity": "DELIVERY", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0585", "question": "hey medtrack deliveries shipped this week", "entity": "DELIVERY", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0586", "question": "zara deliveries shipped this week", "entity": "DELIVERY", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0587", "question": "can you tell me deliveries shipped this week", "entity": "DELIVERY", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0588", "question": "mujhe bataiye deliveries shipped this week", "entity": "DELIVERY", "operation": "LIST", "date_label": "CURRENT_WEEK", "language": "en"}
+{"id": "IND-0589", "question": "total deliveries today", "entity": "DELIVERY", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0590", "question": "please total deliveries today", "entity": "DELIVERY", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0591", "question": "hey medtrack total deliveries today", "entity": "DELIVERY", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0592", "question": "zara total deliveries today", "entity": "DELIVERY", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0593", "question": "can you tell me total deliveries today", "entity": "DELIVERY", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0594", "question": "mujhe bataiye total deliveries today", "entity": "DELIVERY", "operation": "COUNT", "date_label": "TODAY", "language": "hinglish"}
+{"id": "IND-0595", "question": "latest delivery dikhao", "entity": "DELIVERY", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0596", "question": "please latest delivery dikhao", "entity": "DELIVERY", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0597", "question": "hey medtrack latest delivery dikhao", "entity": "DELIVERY", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0598", "question": "zara latest delivery dikhao", "entity": "DELIVERY", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0599", "question": "can you tell me latest delivery dikhao", "entity": "DELIVERY", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0600", "question": "mujhe bataiye latest delivery dikhao", "entity": "DELIVERY", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0601", "question": "Total outstanding amount kitna hai?", "entity": "INVOICE", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0602", "question": "please total outstanding amount kitna hai?", "entity": "INVOICE", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0603", "question": "hey medtrack total outstanding amount kitna hai?", "entity": "INVOICE", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0604", "question": "zara total outstanding amount kitna hai?", "entity": "INVOICE", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0605", "question": "can you tell me total outstanding amount kitna hai?", "entity": "INVOICE", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0606", "question": "mujhe bataiye total outstanding amount kitna hai?", "entity": "INVOICE", "operation": "SUM", "date_label": null, "language": "hinglish"}
+{"id": "IND-0607", "question": "Show unpaid invoices.", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0608", "question": "please show unpaid invoices.", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0609", "question": "hey medtrack show unpaid invoices.", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0610", "question": "zara show unpaid invoices.", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0611", "question": "can you tell me show unpaid invoices.", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0612", "question": "mujhe bataiye show unpaid invoices.", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0613", "question": "Show latest invoice.", "entity": "INVOICE", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0614", "question": "please show latest invoice.", "entity": "INVOICE", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0615", "question": "hey medtrack show latest invoice.", "entity": "INVOICE", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0616", "question": "zara show latest invoice.", "entity": "INVOICE", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0617", "question": "can you tell me show latest invoice.", "entity": "INVOICE", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0618", "question": "mujhe bataiye show latest invoice.", "entity": "INVOICE", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0619", "question": "overdue invoices dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0620", "question": "please overdue invoices dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0621", "question": "hey medtrack overdue invoices dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0622", "question": "zara overdue invoices dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0623", "question": "can you tell me overdue invoices dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0624", "question": "mujhe bataiye overdue invoices dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0625", "question": "invoiced revenue this month", "entity": "INVOICE", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0626", "question": "please invoiced revenue this month", "entity": "INVOICE", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0627", "question": "hey medtrack invoiced revenue this month", "entity": "INVOICE", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0628", "question": "zara invoiced revenue this month", "entity": "INVOICE", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0629", "question": "can you tell me invoiced revenue this month", "entity": "INVOICE", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0630", "question": "mujhe bataiye invoiced revenue this month", "entity": "INVOICE", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0631", "question": "unpaid customer bills dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0632", "question": "please unpaid customer bills dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0633", "question": "hey medtrack unpaid customer bills dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0634", "question": "zara unpaid customer bills dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0635", "question": "can you tell me unpaid customer bills dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0636", "question": "mujhe bataiye unpaid customer bills dikhao", "entity": "INVOICE", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0637", "question": "total supplier payable amount", "entity": "SUPPLIER_INVOICE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0638", "question": "please total supplier payable amount", "entity": "SUPPLIER_INVOICE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0639", "question": "hey medtrack total supplier payable amount", "entity": "SUPPLIER_INVOICE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0640", "question": "zara total supplier payable amount", "entity": "SUPPLIER_INVOICE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0641", "question": "can you tell me total supplier payable amount", "entity": "SUPPLIER_INVOICE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0642", "question": "mujhe bataiye total supplier payable amount", "entity": "SUPPLIER_INVOICE", "operation": "SUM", "date_label": null, "language": "en"}
+{"id": "IND-0643", "question": "pending supplier invoices", "entity": "SUPPLIER_INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0644", "question": "please pending supplier invoices", "entity": "SUPPLIER_INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0645", "question": "hey medtrack pending supplier invoices", "entity": "SUPPLIER_INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0646", "question": "zara pending supplier invoices", "entity": "SUPPLIER_INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0647", "question": "can you tell me pending supplier invoices", "entity": "SUPPLIER_INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0648", "question": "mujhe bataiye pending supplier invoices", "entity": "SUPPLIER_INVOICE", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0649", "question": "payments received this month", "entity": "PAYMENT", "operation": "LIST", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0650", "question": "please payments received this month", "entity": "PAYMENT", "operation": "LIST", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0651", "question": "hey medtrack payments received this month", "entity": "PAYMENT", "operation": "LIST", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0652", "question": "zara payments received this month", "entity": "PAYMENT", "operation": "LIST", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0653", "question": "can you tell me payments received this month", "entity": "PAYMENT", "operation": "LIST", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0654", "question": "mujhe bataiye payments received this month", "entity": "PAYMENT", "operation": "LIST", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0655", "question": "total payment amount received this month", "entity": "PAYMENT", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0656", "question": "please total payment amount received this month", "entity": "PAYMENT", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0657", "question": "hey medtrack total payment amount received this month", "entity": "PAYMENT", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0658", "question": "zara total payment amount received this month", "entity": "PAYMENT", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0659", "question": "can you tell me total payment amount received this month", "entity": "PAYMENT", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0660", "question": "mujhe bataiye total payment amount received this month", "entity": "PAYMENT", "operation": "SUM", "date_label": "CURRENT_MONTH", "language": "en"}
+{"id": "IND-0661", "question": "latest payment batao", "entity": "PAYMENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0662", "question": "please latest payment batao", "entity": "PAYMENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0663", "question": "hey medtrack latest payment batao", "entity": "PAYMENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0664", "question": "zara latest payment batao", "entity": "PAYMENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0665", "question": "can you tell me latest payment batao", "entity": "PAYMENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0666", "question": "mujhe bataiye latest payment batao", "entity": "PAYMENT", "operation": "LATEST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0667", "question": "how many payments today", "entity": "PAYMENT", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0668", "question": "please how many payments today", "entity": "PAYMENT", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0669", "question": "hey medtrack how many payments today", "entity": "PAYMENT", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0670", "question": "zara how many payments today", "entity": "PAYMENT", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0671", "question": "can you tell me how many payments today", "entity": "PAYMENT", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0672", "question": "mujhe bataiye how many payments today", "entity": "PAYMENT", "operation": "COUNT", "date_label": "TODAY", "language": "en"}
+{"id": "IND-0673", "question": "quality inspections failed last month", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0674", "question": "please quality inspections failed last month", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0675", "question": "hey medtrack quality inspections failed last month", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0676", "question": "zara quality inspections failed last month", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0677", "question": "can you tell me quality inspections failed last month", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0678", "question": "mujhe bataiye quality inspections failed last month", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": "LAST_MONTH", "language": "en"}
+{"id": "IND-0679", "question": "pending quality inspections", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0680", "question": "please pending quality inspections", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0681", "question": "hey medtrack pending quality inspections", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0682", "question": "zara pending quality inspections", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0683", "question": "can you tell me pending quality inspections", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0684", "question": "mujhe bataiye pending quality inspections", "entity": "QUALITY_INSPECTION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0685", "question": "latest ncr report", "entity": "NCR", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0686", "question": "please latest ncr report", "entity": "NCR", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0687", "question": "hey medtrack latest ncr report", "entity": "NCR", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0688", "question": "zara latest ncr report", "entity": "NCR", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0689", "question": "can you tell me latest ncr report", "entity": "NCR", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0690", "question": "mujhe bataiye latest ncr report", "entity": "NCR", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0691", "question": "how many ncrs this year", "entity": "NCR", "operation": "COUNT", "date_label": "CURRENT_YEAR", "language": "en"}
+{"id": "IND-0692", "question": "please how many ncrs this year", "entity": "NCR", "operation": "COUNT", "date_label": "CURRENT_YEAR", "language": "en"}
+{"id": "IND-0693", "question": "hey medtrack how many ncrs this year", "entity": "NCR", "operation": "COUNT", "date_label": "CURRENT_YEAR", "language": "en"}
+{"id": "IND-0694", "question": "zara how many ncrs this year", "entity": "NCR", "operation": "COUNT", "date_label": "CURRENT_YEAR", "language": "en"}
+{"id": "IND-0695", "question": "can you tell me how many ncrs this year", "entity": "NCR", "operation": "COUNT", "date_label": "CURRENT_YEAR", "language": "en"}
+{"id": "IND-0696", "question": "mujhe bataiye how many ncrs this year", "entity": "NCR", "operation": "COUNT", "date_label": "CURRENT_YEAR", "language": "en"}
+{"id": "IND-0697", "question": "subcontract orders pending", "entity": "SUBCONTRACT_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0698", "question": "please subcontract orders pending", "entity": "SUBCONTRACT_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0699", "question": "hey medtrack subcontract orders pending", "entity": "SUBCONTRACT_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0700", "question": "zara subcontract orders pending", "entity": "SUBCONTRACT_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0701", "question": "can you tell me subcontract orders pending", "entity": "SUBCONTRACT_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0702", "question": "mujhe bataiye subcontract orders pending", "entity": "SUBCONTRACT_ORDER", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0703", "question": "latest subcontract order", "entity": "SUBCONTRACT_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0704", "question": "please latest subcontract order", "entity": "SUBCONTRACT_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0705", "question": "hey medtrack latest subcontract order", "entity": "SUBCONTRACT_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0706", "question": "zara latest subcontract order", "entity": "SUBCONTRACT_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0707", "question": "can you tell me latest subcontract order", "entity": "SUBCONTRACT_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0708", "question": "mujhe bataiye latest subcontract order", "entity": "SUBCONTRACT_ORDER", "operation": "LATEST", "date_label": null, "language": "en"}
+{"id": "IND-0709", "question": "mrp suggestions dikhao", "entity": "MRP_SUGGESTION", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0710", "question": "please mrp suggestions dikhao", "entity": "MRP_SUGGESTION", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0711", "question": "hey medtrack mrp suggestions dikhao", "entity": "MRP_SUGGESTION", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0712", "question": "zara mrp suggestions dikhao", "entity": "MRP_SUGGESTION", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0713", "question": "can you tell me mrp suggestions dikhao", "entity": "MRP_SUGGESTION", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0714", "question": "mujhe bataiye mrp suggestions dikhao", "entity": "MRP_SUGGESTION", "operation": "LIST", "date_label": null, "language": "hinglish"}
+{"id": "IND-0715", "question": "total products kitne hain", "entity": "PRODUCT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0716", "question": "please total products kitne hain", "entity": "PRODUCT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0717", "question": "hey medtrack total products kitne hain", "entity": "PRODUCT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0718", "question": "zara total products kitne hain", "entity": "PRODUCT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0719", "question": "can you tell me total products kitne hain", "entity": "PRODUCT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0720", "question": "mujhe bataiye total products kitne hain", "entity": "PRODUCT", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0721", "question": "show product variants", "entity": "PRODUCT_VARIANT", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0722", "question": "please show product variants", "entity": "PRODUCT_VARIANT", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0723", "question": "hey medtrack show product variants", "entity": "PRODUCT_VARIANT", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0724", "question": "zara show product variants", "entity": "PRODUCT_VARIANT", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0725", "question": "can you tell me show product variants", "entity": "PRODUCT_VARIANT", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0726", "question": "mujhe bataiye show product variants", "entity": "PRODUCT_VARIANT", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0727", "question": "active workstations list", "entity": "WORKSTATION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0728", "question": "please active workstations list", "entity": "WORKSTATION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0729", "question": "hey medtrack active workstations list", "entity": "WORKSTATION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0730", "question": "zara active workstations list", "entity": "WORKSTATION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0731", "question": "can you tell me active workstations list", "entity": "WORKSTATION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0732", "question": "mujhe bataiye active workstations list", "entity": "WORKSTATION", "operation": "LIST", "date_label": null, "language": "en"}
+{"id": "IND-0733", "question": "production operations count", "entity": "PRODUCTION_OPERATION", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0734", "question": "please production operations count", "entity": "PRODUCTION_OPERATION", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0735", "question": "hey medtrack production operations count", "entity": "PRODUCTION_OPERATION", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0736", "question": "zara production operations count", "entity": "PRODUCTION_OPERATION", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0737", "question": "can you tell me production operations count", "entity": "PRODUCTION_OPERATION", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0738", "question": "mujhe bataiye production operations count", "entity": "PRODUCTION_OPERATION", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0739", "question": "how many dies do we have", "entity": "DIE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0740", "question": "please how many dies do we have", "entity": "DIE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0741", "question": "hey medtrack how many dies do we have", "entity": "DIE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0742", "question": "zara how many dies do we have", "entity": "DIE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0743", "question": "can you tell me how many dies do we have", "entity": "DIE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0744", "question": "mujhe bataiye how many dies do we have", "entity": "DIE", "operation": "COUNT", "date_label": null, "language": "en"}
+{"id": "IND-0745", "question": "categories kitni hain", "entity": "CATEGORY", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0746", "question": "please categories kitni hain", "entity": "CATEGORY", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0747", "question": "hey medtrack categories kitni hain", "entity": "CATEGORY", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0748", "question": "zara categories kitni hain", "entity": "CATEGORY", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0749", "question": "can you tell me categories kitni hain", "entity": "CATEGORY", "operation": "COUNT", "date_label": null, "language": "hinglish"}
+{"id": "IND-0750", "question": "mujhe bataiye categories kitni hain", "entity": "CATEGORY", "operation": "COUNT", "date_label": null, "language": "hinglish"}

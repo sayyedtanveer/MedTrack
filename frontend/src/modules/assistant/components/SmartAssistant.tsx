@@ -27,6 +27,7 @@ interface Message {
   checklist?: string[]
   details?: { label: string; lines: string[] }[]
   hasMore?: boolean
+  suggestedFollowups?: string[]
 }
 
 function ReplyText({ text }: { text: string }): ReactNode {
@@ -96,10 +97,16 @@ export function SmartAssistant(): ReactNode {
   async function handleResponse(response: AssistantResponse, confirmed = false): Promise<void> {
     if (response.kind === "answer" && response.answer) {
       append({
-        source: "assistant", text: response.answer,
+        source: "assistant",
+        text: response.answer,
+        results: response.results?.length ? response.results : undefined,
+        destination: response.navigation_href ?? undefined,
         hasMore: response.action?.id === "inventory_low_stock" && /^[0-9]+(?:\||$)/.test(response.query),
+        suggestedFollowups: response.suggested_followups?.length ? response.suggested_followups : undefined,
       })
-      if (response.action?.kind === "report") {
+      if (response.structured_context) {
+        setContext({ structured_context: response.structured_context })
+      } else if (response.action?.kind === "report") {
         setContext({ previous_action: response.action.id, previous_query: response.query })
       }
       return
@@ -484,6 +491,20 @@ export function SmartAssistant(): ReactNode {
                   onClick={() => sendCommand("show more")}>
                   Show more low-stock items
                 </Button>
+              )}
+              {message === latest && !busy && !!message.suggestedFollowups?.length && !pending?.choices.length && (
+                <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Suggested follow-ups">
+                  {message.suggestedFollowups.map(followup => (
+                    <button
+                      key={followup}
+                      type="button"
+                      onClick={() => sendCommand(followup)}
+                      className="rounded-full border border-blue-200 bg-blue-50/70 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-300 dark:hover:bg-blue-900/40"
+                    >
+                      {followup}
+                    </button>
+                  ))}
+                </div>
               )}
               {message === latest && !busy && pending?.choices.length ? (
                 <div className="mt-3 space-y-2">
