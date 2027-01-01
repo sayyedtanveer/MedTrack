@@ -8,11 +8,12 @@ import { extractErrorMessage } from "@/services/api-client"
 import { assistantApi } from "../services/assistantApi"
 import type { KnowledgeEntry, KnowledgeKind } from "../types/assistantTypes"
 
-type Tab = "knowledge" | "unrecognized" | "models"
+type Tab = "knowledge" | "unrecognized" | "models" | "diagnostics"
 const tabs: { id: Tab; label: string }[] = [
   { id: "knowledge", label: "Knowledge base" },
   { id: "unrecognized", label: "Unrecognized commands" },
   { id: "models", label: "Model versions" },
+  { id: "diagnostics", label: "Diagnostics & Coverage" },
 ]
 const kinds: { id: KnowledgeKind; label: string }[] = [
   { id: "pattern", label: "Command pattern" },
@@ -157,6 +158,51 @@ export default function AssistantManagementPage(): ReactNode {
               <p className="text-muted-foreground">{model.algorithm} · {model.sample_count} training phrases</p>
             </li>)}
           </ul>
+        </div>
+      )}
+      {data && tab === "diagnostics" && (
+        <div className="space-y-4">
+          {data.diagnostics_summary && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded border bg-card p-3">
+                <p className="text-xs text-muted-foreground">Total Queries</p>
+                <p className="text-lg font-semibold">{data.diagnostics_summary.total_queries}</p>
+              </div>
+              <div className="rounded border bg-card p-3">
+                <p className="text-xs text-muted-foreground">Recognition Rate</p>
+                <p className="text-lg font-semibold">{Math.round(data.diagnostics_summary.recognized_rate * 100)}%</p>
+              </div>
+              <div className="rounded border bg-card p-3">
+                <p className="text-xs text-muted-foreground">p50 Latency</p>
+                <p className="text-lg font-semibold">{data.diagnostics_summary.p50_ms} ms</p>
+              </div>
+              <div className="rounded border bg-card p-3">
+                <p className="text-xs text-muted-foreground">p95 Latency</p>
+                <p className="text-lg font-semibold">{data.diagnostics_summary.p95_ms} ms</p>
+              </div>
+            </div>
+          )}
+          <div className="space-y-2">
+            <h2 className="text-lg font-medium">Recent Query Traces</h2>
+            {!data.recent_diagnostics?.length && (
+              <p className="text-sm text-muted-foreground">No query diagnostics recorded yet.</p>
+            )}
+            <ul className="space-y-2">
+              {data.recent_diagnostics?.map((d, idx) => (
+                <li key={idx} className="rounded border p-3 text-xs space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-sm">{d.question}</span>
+                    <span className="rounded bg-muted px-2 py-0.5 font-mono">
+                      {d.result_status} · {d.duration_ms} ms
+                    </span>
+                  </div>
+                  <p className="text-muted-foreground">
+                    Entity: {d.entity ?? "—"} · Operation: {d.operation ?? "—"} · Metric: {d.metric ?? "—"} · Adapter: {d.adapter}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
     </section>

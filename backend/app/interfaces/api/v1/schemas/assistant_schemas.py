@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -29,6 +29,7 @@ class AssistantCommandRequest(BaseModel):
     current_work_order_id: UUID | None = None
     catalog_context: bool = False
     previous_bom_version: str | None = Field(default=None, max_length=50)
+    structured_context: dict[str, Any] | None = None
 
 
 class AssistantClarificationRequest(BaseModel):
@@ -48,6 +49,13 @@ class AssistantResponse(BaseModel):
     model_version: UUID | None = None
     learned: bool = False
     learning_available: bool = True
+    results: list[dict[str, str]] = Field(default_factory=list)
+    navigation_href: str | None = None
+    total_count: int | None = None
+    query_spec: dict[str, Any] | None = None
+    structured_context: dict[str, Any] | None = None
+    suggested_followups: list[str] = Field(default_factory=list)
+    diagnostics: dict[str, Any] | None = None
 
 
 class KnowledgeRequest(BaseModel):
@@ -94,3 +102,5 @@ class AssistantAdminResponse(BaseModel):
     articles: list[KnowledgeEntry]
     unrecognized: list[UnrecognizedEntry]
     models: list[AssistantModelResponse]
+    diagnostics_summary: dict[str, Any] | None = None
+    recent_diagnostics: list[dict[str, Any]] = Field(default_factory=list)
